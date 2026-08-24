@@ -1,0 +1,56 @@
+# Zahlen fuer die Signalanhaeufung -- wie aus einzelnen Funden ueber Monate
+# eine wachsende Firmenakte wird (Ereigniszuordnung, Quellenrang,
+# Merkmals-Gueltigkeit, Zustandswechsel). Herleitung mit Belegen:
+# interne Recherche (nicht Teil dieser Ablage).
+#
+# Keine dieser Zahlen ist gemessen (Projektregel 4: feste Werte gehoeren
+# nach config/, nicht in den Code). Jede Zahl traegt einen Vermerk:
+#   begruendet -- eine echte externe Quelle stuetzt die Groessenordnung
+#   gesetzt    -- plausibel gewaehlt, ohne Messung; nach Betrieb nachjustieren
+#
+# Stand: 2026-08-06
+
+# ------------------------------------------------- Ereigniszuordnung (Abschnitt 1)
+ereignis:
+  # Ein neuer Fund gehoert noch zum selben Ereignis, wenn er hoechstens so
+  # viele Tage nach dem bisher juengsten Signal liegt.
+  zuordnungsfenster_tage: 21 # gesetzt -- aus dem woechentlichen Lauftakt hergeleitet, keine Messung fuer strukturelle Unternehmensereignisse verfuegbar
+
+  # Harte Obergrenze ab dem ERSTEN Signal, gegen unbegrenztes Kettenverschmelzen.
+  obergrenze_tage: 90 # gesetzt
+
+# ----------------------------------------------------- Firmenwissen (Abschnitt 2)
+
+# Bei Widerspruch gewinnt der bessere (niedrigere) Rang, nicht die juengere
+# Zeile; bei Gleichstand die juengere. Reihenfolge begruendet ueber den
+# dokumentierten Fehlklassifikationsfall Magirus/Mutares (anlass-mengen.md,
+# Grenze 7): eine reine "juengste gewinnt"-Regel haette die Presseangabe
+# ueber die amtliche Eigentuemer-Angabe gestellt.
+quellenrang:
+  amtlich: 1 # begruendet
+  unternehmen_selbst: 2 # begruendet
+  presse: 3 # begruendet
+  modell_ableitung: 4 # begruendet
+
+# Nach Ablauf gilt der Wert weiter, wird aber als "veraltet" gekennzeichnet
+# -- nicht geloescht (Projektregel: Verfall ist ein Gewicht, keine Loeschung).
+merkmale_gueltigkeit_monate:
+  mitarbeiterzahl: 24 # begruendet -- Offenlegungsfrist § 325 HGB (ein Jahr) plus Pflichtangabe § 285 Nr. 7 HGB
+  hauptsitz_land: 36 # gesetzt -- aendert sich selten
+  branche: 36 # gesetzt
+  finanzdienstleister: 24 # gesetzt
+  eigentuemerstruktur: 12 # gesetzt -- genau das aendert sich beim Anlass
+  boersennotiert: 12 # gesetzt
+  pe_beteiligung: 12 # gesetzt
+  hr_funktion: 12 # gesetzt
+  coaching_offenheit: 12 # gesetzt
+
+# ------------------------------------------------------- Firmenzustand (Abschnitt 4)
+
+# Wartezeit, bevor eine ruhende Firma ohne neue Anlassart von selbst wieder
+# als "neu" gilt. Schluessel muessen den `grund`-Werten entsprechen, die
+# scanner/anhaeufung.py beim Uebergang nach "ruhend" einsetzt.
+sperrfrist_tage:
+  abgelehnt: 180 # gesetzt -- schwache Agenturquelle zum Lead-Recycling, keine Methodik belegt
+  zurueckgestellt: 90 # gesetzt
+  gemeldet_ohne_entscheidung: 28 # gesetzt -- vier Laeufe ohne Rueckmeldung

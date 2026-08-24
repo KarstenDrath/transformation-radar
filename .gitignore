@@ -1,0 +1,53 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Secrets — der API-Schluessel lebt in der macOS-Keychain, niemals hier.
+.env
+.env.*
+!.env.example
+
+# Laufzeit-Daten: die Datenbank enthaelt Kandidaten, Bewertungen und
+# personenbezogene Kontaktdaten. Sie gehoert niemals ins Repo.
+# Bewusst "data/*" statt "data/": bei einem ausgeschlossenen Ordner steigt Git
+# nicht hinein, und die Ausnahme fuer .gitkeep bliebe wirkungslos.
+data/*
+!data/.gitkeep
+
+# Erzeugte Berichte (enthalten dieselben Daten wie die Datenbank)
+berichte/
+
+# macOS
+.DS_Store
+
+# Claude Code Laufzeit
+.claude/screenshots/
+
+# Laufprotokolle (koennen Firmennamen und URLs enthalten)
+logs/
+
+# Kundendokumente und Arbeitskopien davon: NIEMALS ins Repo.
+# Karstens Spezifikationen tragen einen Vertraulichkeitsvermerk (CLAUDE.md).
+# Originale liegen unter ~/Documents/SY&SH UG/... , nicht hier.
+tmp/
+
+# Serena-MCP legt hier seinen Projektindex ab — Werkzeugstand, kein Projektinhalt.
+.serena/
+
+# HDS-interne Arbeitsablagen. Sie gehoeren NICHT in ein Repository, das an den
+# Auftraggeber uebergeben wird: Arbeitsverlauf, verworfene Ansaetze und interne
+# Einschaetzungen sind Werkstatt, nicht Werkstueck.
+#
+# Ausgelagert am 16.08.2026 nach ~/HDS_Projekte/transformation-scanner-intern/.
+# Die Plandateien bleiben lokal liegen, weil sie den Arbeitsstand tragen — sie
+# werden nur nicht mehr versioniert.
+.claude/plans/
+.claude/agent-memory/
+.codex/
+
+# Kundendokumente: gehoeren nie ins Repository (CLAUDE.md, Projektregel 7).
+docs/kunde/*.pdf

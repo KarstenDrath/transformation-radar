@@ -1,0 +1,91 @@
+# Welche Funktionsbezeichnungen als Leitungsfunktion gelten.
+#
+# Stand: 2026-08-12
+#
+# WARUM DIESE LISTE UND KEIN MODELLURTEIL
+#
+# Die erste Fassung der Ansprechpartner-Stufe wollte das Modell entscheiden
+# lassen, ob eine Funktion eine Leitungsfunktion ist. Das ist eine Bewertung
+# EINER PERSON und nähert sich damit dem, was die DSGVO Profiling nennt —
+# genau die Grenze, die PRIVACY.md ausdrücklich nicht überschreiten will.
+#
+# Deshalb: Das Modell gibt die Funktionsbezeichnung nur WÖRTLICH so wieder, wie
+# sie im Artikel steht. Ob sie zählt, entscheidet diese Liste. Eine Liste ist
+# nachlesbar, korrigierbar und trifft für jede Person dieselbe Entscheidung.
+#
+# Der Abgleich läuft in Kleinschreibung und als Teilzeichenkette: "Vorsitzender
+# der Geschäftsführung" trifft über `geschäftsführ`, "stellvertretende
+# Personalleiterin" über `personalleit`. Deshalb stehen hier Wortstämme statt
+# ausformulierter Titel — sie fangen weibliche, männliche und zusammengesetzte
+# Formen gleichermaßen.
+#
+# Umlaute dürfen hier stehen und sollen es auch: Stichwort und Text durchlaufen
+# vor dem Vergleich dieselbe Umschrift (ä→ae, ö→oe, ü→ue, ß→ss). „Geschäftsführ"
+# trifft damit auch „Geschaeftsfuehrer". Doppelte Schreibweisen sind deshalb
+# überflüssig.
+#
+# Wer eine Funktion ergänzt, ergänzt eine Zeile. Kein Codeeingriff.
+
+leitungsfunktionen:
+  # Geschäftsleitung
+  - geschäftsführ
+  - vorstand
+  - vorstandsvorsitz
+  - ceo
+  - cfo
+  - coo
+  - cto
+  - chro
+  - cdo
+  - vorsitzende
+  - aufsichtsratsvorsitz
+  - inhaber
+  - gesellschafter
+  - eigentümer
+  - firmenchef
+  - unternehmenslenker
+
+  # Personal, Kultur, Organisation — die für dieses Projekt wichtigste Gruppe
+  - personalleit
+  - personalchef
+  - personaldirekt
+  - personalvorstand
+  - arbeitsdirektor
+  - human resources
+  - hr-leit
+  - leiter personal
+  - leiterin personal
+  - organisationsentwickl
+  - transformationsleit
+  - change-manager
+
+  # Bereichsleitung, nur wo sie erkennbar oberhalb der Fachebene liegt
+  - bereichsleit
+  - werkleit
+  - standortleit
+  - niederlassungsleit
+  - divisionsleit
+
+# Ausdrücklich NICHT als Leitungsfunktion gewertet, auch wenn sie im Artikel
+# prominent vorkommen. Diese Liste gewinnt gegen die obere: Steht eine
+# Bezeichnung hier, zählt der Treffer oben nicht.
+#
+# Grund: Es geht um die Person, die über Führungs- und Organisationsentwicklung
+# entscheidet. Ein Pressesprecher wird zitiert, entscheidet aber nichts; ein
+# Betriebsratsvorsitzender ist Gegenseite, nicht Auftraggeber.
+ausschluss:
+  - pressesprecher
+  - pressestelle
+  - unternehmenssprecher
+  - betriebsratsvorsitz
+  - betriebsrat
+  - gewerkschaftssekretär
+  - rechtsanwalt
+  - insolvenzverwalter
+  - wirtschaftsprüfer
+  - steuerberater
+  - bürgermeister
+  - landrat
+  - minister
+  - professor
+  - studienleiter

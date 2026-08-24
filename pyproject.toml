@@ -1,0 +1,47 @@
+[project]
+name = "transformation-scanner"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "anthropic>=0.120.2",
+    "httpx>=0.28.1",
+    "jinja2>=3.1.6",
+    "openpyxl>=3.1.5",
+    # Nur damit openpyxl Bilder einbetten kann — die beiden Logos im Kopf der
+    # Arbeitsmappe. openpyxl nennt Pillow selbst nicht als Pflicht, verweigert
+    # `add_image` ohne die Bibliothek aber mit einem Importfehler.
+    "pillow>=11.0.0",
+    "pydantic>=2.13.4",
+    "pyyaml>=6.0.3",
+]
+
+[project.scripts]
+scanner = "scanner.__main__:main"
+
+[tool.uv]
+package = true
+
+[tool.setuptools]
+packages = ["scanner"]
+
+[dependency-groups]
+dev = [
+    "pyright>=1.1.408",
+    "pytest>=9.1.1",
+    "ruff>=0.16.1",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+# E/F pycodestyle+pyflakes, I import order, UP modern syntax, B bugbear.
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pyright]
+include = ["scanner", "eval", "tests"]
+typeCheckingMode = "standard"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

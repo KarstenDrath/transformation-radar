@@ -1,0 +1,136 @@
+# Private-Equity-Ausschlussliste — ADR-0016, Schritt 7.
+#
+# DIESE LISTE IST AUSDRÜCKLICH UNVOLLSTÄNDIG UND BLEIBT ES.
+#
+# Grund: Das deutsche Transparenzregister ist seit dem EuGH-Urteil vom
+# 22.11.2022 (Rechtssache C-37/20 und C-601/20, "WM" und "Sovim") für die
+# oeffentliche Einsichtnahme durch jedermann geschlossen; seither ist der
+# Zugriff auf ein berechtigtes Interesse beschraenkt. Es gibt damit keine
+# frei zugaengliche, vollstaendige, amtliche Quelle mehr, aus der sich
+# Eigentuemerstrukturen deutscher Unternehmen systematisch nachschlagen
+# liessen. Diese Liste ist deshalb Selbstbau aus oeffentlich berichteten
+# Transaktionen, kein amtlicher Abzug.
+#
+# ZWEITE GRENZE, ebenso wichtig: Portfolio-Zusammensetzung veraendert sich
+# staendig (Zukaeufe, Exits, Weiterverkauf an andere Finanzinvestoren oder an
+# die Boerse). Eine hier aus Trainingswissen genannte Firma kann zwischen dem
+# Stand dieser Datei und dem Moment, in dem ein Fund geprueft wird, laengst
+# verkauft sein. Deshalb ist die Liste unter "bekannte_portfoliofirmen"
+# bewusst KURZ gehalten: nur Faelle, die oeffentlich breit und wiederholt
+# berichtet wurden und seit Jahren stabil sind, statt jede erinnerte
+# Transaktion aufzufuehren und damit Vermutungen als Fakten auszugeben.
+# Nicht extern gegengeprueft (kein Web-Zugriff in diesem Bauschritt
+# verfuegbar) — vor Produktivbetrieb je Eintrag stichprobenartig pruefen.
+#
+# FOLGE, wichtig fuer classify: Was diese Liste nicht kennt, faellt NICHT
+# automatisch durch die Ausschlussregel — es geht weiter zur inhaltlichen
+# Pruefung, wo laut ADR-0016 die PE-Eigentuemerschaft als eines der Felder
+# `firma_eigentuemer` vom Modell geschaetzt statt nachgeschlagen wird. Diese
+# Schwaeche gehoert als Befund an den Kunden (siehe Plan-Datei, ADR-0016
+# Konsequenzen), nicht stillschweigend in den Code.
+#
+# Ein falscher oder veralteter Eintrag hier ist reversibel: ADR-0013 sieht
+# die Review-Warteschlange als Ventil vor, kein Ausschluss loescht etwas.
+#
+# ABGLEICH: ueber den normalisierten Namen der PORTFOLIOFIRMA (nicht der
+# Beteiligungsgesellschaft) gegen companies.name — siehe scanner/rules.py.
+#
+# Stand: 2026-08-06
+
+version: 1
+stand: "2026-08-06"
+quelle: >-
+  Selbstbau aus oeffentlich berichteten Transaktionen (Trainingswissen), NICHT
+  extern gegengeprueft. Das Transparenzregister scheidet als Primaerquelle aus
+  (EuGH C-37/20 / C-601/20, 22.11.2022, oeffentliche Einsicht geschlossen).
+
+gesellschaften:
+  # Grosse, in Deutschland aktive Beteiligungsgesellschaften. Diese Namen
+  # allein sind stabiles Allgemeinwissen (die Firmen existieren, sind aktiv);
+  # unsicher ist ausschliesslich, WELCHE deutschen Firmen sie GERADE JETZT
+  # im Portfolio haben — deshalb bei den meisten unten eine leere oder sehr
+  # kurze Portfolioliste statt einer geratenen langen.
+
+  - name: EQT
+    typ: beteiligungsgesellschaft
+    bekannte_portfoliofirmen: []
+
+  - name: Permira
+    typ: beteiligungsgesellschaft
+    bekannte_portfoliofirmen: []
+
+  - name: CVC Capital Partners
+    typ: beteiligungsgesellschaft
+    bekannte_portfoliofirmen: []
+
+  - name: Triton Partners
+    typ: beteiligungsgesellschaft
+    bekannte_portfoliofirmen: []
+
+  - name: Advent International
+    typ: beteiligungsgesellschaft
+    bekannte_portfoliofirmen:
+      # Konsortium mit Centerbridge Partners, Übernahme 2021/2022 breit
+      # berichtet, seither privat (siehe boersennotiert.yaml Kopf).
+      - name: Aareal Bank
+
+  - name: Centerbridge Partners
+    typ: beteiligungsgesellschaft
+    bekannte_portfoliofirmen:
+      - name: Aareal Bank
+
+  - name: KKR
+    typ: beteiligungsgesellschaft
+    bekannte_portfoliofirmen:
+      # Übernahme (mit Friede Springer und CPPIB als Mitgesellschaftern)
+      # seit dem Delisting 2019/2020 breit und wiederholt berichtet.
+      - name: Axel Springer
+
+  - name: Bain Capital
+    typ: beteiligungsgesellschaft
+    bekannte_portfoliofirmen: []
+
+  - name: Cinven
+    typ: beteiligungsgesellschaft
+    bekannte_portfoliofirmen: []
+
+  - name: Carlyle Group
+    typ: beteiligungsgesellschaft
+    bekannte_portfoliofirmen: []
+
+  - name: Nordic Capital
+    typ: beteiligungsgesellschaft
+    bekannte_portfoliofirmen: []
+
+  - name: Hg Capital
+    typ: beteiligungsgesellschaft
+    bekannte_portfoliofirmen: []
+
+  - name: Waterland Private Equity
+    typ: beteiligungsgesellschaft
+    bekannte_portfoliofirmen: []
+
+  - name: Aurelius Group
+    typ: beteiligungsgesellschaft
+    bekannte_portfoliofirmen: []
+    hinweis: >-
+      Geschaeftsmodell ist der Kauf von Unternehmensteilen und
+      Sanierungsfaellen mit haeufigem Weiterverkauf — eine statische
+      Portfolioliste waere hier besonders schnell falsch, deshalb leer
+      gelassen statt geraten.
+
+  - name: Mutares
+    typ: beteiligungsgesellschaft
+    bekannte_portfoliofirmen: []
+    hinweis: >-
+      Selbst boersennotiert (siehe boersennotiert.yaml) und betreibt aktives
+      Distressed-M&A mit hoher Portfolio-Fluktuation — aus demselben Grund
+      wie bei Aurelius Group keine Einzelfirmen geraten.
+
+  - name: Deutsche Beteiligungs AG
+    typ: beteiligungsgesellschaft
+    bekannte_portfoliofirmen: []
+    hinweis: >-
+      Selbst boersennotiert (SDAX, siehe boersennotiert.yaml) und investiert
+      breit im deutschen Mittelstand — keine verlaessliche Portfolioliste aus
+      dem Gedaechtnis moeglich.

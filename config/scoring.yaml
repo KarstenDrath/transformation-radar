@@ -1,0 +1,573 @@
+# Score-Gewichte (ADR-0012) — GESCHÄTZT, NICHT GEMESSEN.
+#
+# Jede Zahl in dieser Datei ist gesetzt, nicht aus Vertriebs-Rückmeldungen
+# abgeleitet. Das ist Absicht (ADR-0012), keine Vorläufigkeit, die vergessen
+# werden darf: die Kopfzeile unten macht das im Bericht sichtbar, solange
+# `geeicht: false` steht. Geeicht wird erst, sobald aus `review_decisions`
+# (ADR-0013) dreißig bis fünfzig bewertete Fälle vorliegen (ADR-0012 Punkt 5).
+#
+# Wer eine Zahl hier ändert, ändert eine Zeile — nicht den Code
+# (Projektregel 4 in CLAUDE.md).
+
+geeicht: false
+stand: 2026-08-06
+
+# ---------------------------------------------------------- Score-Bestandteile
+#
+# Die Spezifikation (Abschnitt 3.1) verlangt drei Bestandteile: Zielgruppen-
+# Passung, Signalstärke, zeitliche Dringlichkeit. Die drei Gewichte hier
+# steuern, wie stark jeder Bestandteil in den Gesamt-Score einfließt.
+# Summe = 1.0, damit der Score selbst wieder zwischen 0 und 1 liegt.
+bestandteile:
+  # GESCHÄTZT: höchstes Gewicht, weil die Zielgruppen-Passung am härtesten
+  # gegen die Ausschlusskriterien (CLAUDE.md) abgesichert ist — ein Kandidat,
+  # der schlecht passt, bleibt auch bei starkem Signal ein schlechter
+  # Kandidat. Ohne Rückmeldedaten ist aber offen, ob der Vertrieb das
+  # genauso gewichtet.
+  passung:
+    gewicht: 0.4
+  # GESCHÄTZT: gleich stark wie Dringlichkeit gewichtet, weil beide von der
+  # inhaltlichen KI-Bewertung abhängen und keines davon a priori wichtiger
+  # ist als das andere — reiner Platzhalter bis zur Eichung.
+  signalstaerke:
+    gewicht: 0.3
+  # GESCHÄTZT: siehe signalstaerke.
+  dringlichkeit:
+    gewicht: 0.3
+
+# ------------------------------------------------------- Kernkriterium-Faktor
+#
+# Ergänzt am 09.08.2026 (ADR-0023). Bis dahin war das inhaltliche Urteil ein
+# TOR: Wer kein Zielsignal bekam, verschwand aus dem Bericht. Der Auftraggeber
+# beschreibt in Abschnitt 5.2 seiner Spezifikation aber ausdrücklich eine
+# RANGFOLGE:
+#
+#   „Reine Kosten- oder Strukturmaßnahmen ohne erkennbaren Bezug zur
+#    Mitarbeiterdimension ... werden nicht als Zielsignal gewertet und
+#    fließen entsprechend NIEDRIGER in das Scoring ein."
+#
+# Genau das leisten diese drei Zahlen. Sie MULTIPLIZIEREN den fertigen Score,
+# statt als vierter Summand aufzutreten — und das ist der Kern der Sache:
+# Ein Summand mit kleinem Gewicht könnte von einer starken Passung überstimmt
+# werden, sodass eine reine Kostenmaßnahme bei einem perfekt passenden
+# Unternehmen vor einem echten Kulturvorhaben landet. Der Multiplikator
+# schließt das aus: Ein Zielsignal steht immer über einem Nicht-Zielsignal
+# derselben Passung, und trotzdem geht nichts verloren.
+#
+# ALLE Werte GESCHÄTZT, nicht geeicht (ADR-0012).
+kernkriterium_faktor:
+  # Das Kundenkriterium ist erfüllt: erkennbarer Wille der Führung, neben
+  # Kennzahlen auch Stimmung, psychologische Sicherheit und Engagement zu
+  # steigern (Abschnitt 1.1). Voller Score.
+  zielsignal: 1.0
+  # Die Bewertung konnte sich nicht entscheiden. Deutlich abgewertet, aber
+  # klar vor einer verneinten Meldung — hier lohnt der menschliche Blick am
+  # meisten, weil die Maschine ihn ausdrücklich anfordert.
+  unsicher: 0.55
+  # Strukturell echtes Ereignis, aber ohne erkennbaren Mitarbeiterbezug.
+  # Genau der Fall aus dem Abgrenzungshinweis der Spezifikation.
+  #
+  # ANGEHOBEN am 10.08.2026 von 0.25 auf 0.6 (ADR-0025).
+  # Die alte Zahl war als „bleibt sichtbar" gedacht, wirkte aber
+  # als Tor mit anderen Mitteln: Zusammen mit der fehlenden Dringlichkeit
+  # (siehe `kategorie_grundwert.keine`) drückte sie alle 78 betroffenen Funde
+  # des Laufs vom 10.08.2026 auf Scores zwischen 0.07 und 0.10 — ein Bereich,
+  # in dem niemand mehr liest und in dem auch die Rangfolge untereinander
+  # keine Aussage mehr trägt.
+  #
+  # 0.6 hält den Vorrang des belegten Falls (er bekommt 1.0 und zusätzlich den
+  # höheren Kategorie-Grundwert, liegt also weiterhin klar davor), macht die
+  # Stufe darunter aber lesbar. Nachgerechnet an denselben 82 Kandidaten:
+  # Die drei Zielsignale bleiben auf den Plätzen 1 bis 3, echte Anlässe
+  # steigen von 0.10 auf rund 0.25.
+  kein_zielsignal: 0.6
+  # Über die Review-Warteschlange von Hand freigegeben (ADR-0013). Der Mensch
+  # hat entschieden, also gilt sein Urteil und nicht das der Maschine.
+  ausnahme_freigegeben: 1.0
+
+# --------------------------------------------------------------- Fit-Kriterien
+#
+# Die sechs Fit-Kriterien aus Abschnitt 8.2 der Kundenspezifikation (im
+# Original nachgezählt am 06.08.2026, siehe ADR-0012). Jedes Kriterium bildet
+# einen Teil der "Passung" oben. `merkmal` ist der Schlüssel, unter dem
+# `scanner/report.py` den zugehörigen Wert in `company_facts.merkmal` sucht
+# (bester Quellenrang, bei Gleichstand jüngste Zeile; Wert als Zahl zwischen
+# 0 und 1 erwartet — 0 = passt überhaupt nicht, 1 = passt ideal). Liegt noch
+# kein Wert vor (weil `classify`
+# das Merkmal für diese Firma noch nicht ermittelt hat), greift
+# `standardwert` — bewusst die neutrale Mitte, damit ein fehlender Wert den
+# Score weder beflügelt noch abstraft.
+#
+# Summe der sechs Gewichte = 1.0.
+fit_kriterien:
+  # GESCHÄTZT: mittleres Gewicht.
+  #
+  # ACHTUNG, die Begründung hat sich am 09.08.2026 geändert und ist bewusst
+  # NICHT nachgezogen worden: Bis dahin stand hier, 0.15 genüge, weil der
+  # harte Rand (unter 100, über 50.000) ohnehin als Ausschluss greife. Dieser
+  # Ausschluss ist seit dem 09.08.2026 weg (ADR-0011, Nachtrag) — die
+  # Größenklasse trägt sich jetzt allein über dieses Gewicht.
+  #
+  # WAS DAS PRAKTISCH BEDEUTET, nachgerechnet: 0.15 Fit-Gewicht mal 0.4
+  # Score-Gewicht ergibt höchstens 0.048 Unterschied im Gesamt-Score. Eine
+  # Firma mit 80 Beschäftigten, die sonst ideal passt, landet damit VOR einer
+  # Korridor-Firma mit schwacher Passung. Wer "zu klein" härter abgestraft
+  # sehen will, erhöht dieses Gewicht und senkt ein anderes (Summe muss 1.0
+  # bleiben) — das ist eine kaufmännische Entscheidung des Auftraggebers, keine
+  # technische. Bis dahin bleibt es bei 0.15, weil an Gewichten zu drehen vor
+  # der Eichung (ADR-0012) nur eine Schätzung durch eine andere ersetzt.
+  mitarbeiterzahl:
+    gewicht: 0.15
+    merkmal: mitarbeiterzahl_fit
+    standardwert: 0.5
+  # GESCHÄTZT: niedrigstes Gewicht der sechs. Hauptsitz außerhalb Deutschlands
+  # ist bereits ein harter Ausschluss (Entscheidung 06.08.2026, CLAUDE.md) —
+  # hier bleibt nur die Nuance "Zusatzgewicht bei internationaler
+  # Aufstellung" aus Abschnitt 8.2, ein schwächerer Effekt als die übrigen
+  # Kriterien.
+  hauptsitz_deutschland:
+    gewicht: 0.1
+    merkmal: hauptsitz_fit
+    standardwert: 0.5
+  # GESCHÄTZT: mittleres Gewicht, wie mitarbeiterzahl. Mittelstand, Konzern
+  # und Familienunternehmen sind laut Spezifikation alle "bevorzugt" — ohne
+  # Rückmeldedaten ist unklar, ob der Vertrieb hier tatsächlich fein
+  # unterscheidet.
+  eigentuemerstruktur:
+    gewicht: 0.15
+    merkmal: eigentuemerstruktur_fit
+    standardwert: 0.5
+  # GESCHÄTZT: mittleres Gewicht, wie mitarbeiterzahl. Margenstärke und
+  # strukturelle Komplexität sind zwei Teilaspekte in einem Kriterium — beide
+  # zusammen ein plausibler, aber ungeprüfter Faktor für Coaching-Bedarf.
+  branche:
+    gewicht: 0.15
+    merkmal: branche_fit
+    standardwert: 0.5
+  # BELEGTER ANHALTSPUNKT, kein voll geeichtes Gewicht: Führungskräfte-
+  # entwicklung ist metaanalytisch wirksam belegt (Lacerenza et al. 2017,
+  # Metaanalyse über 335 Studien zu Leadership-Trainings, Journal of Applied
+  # Psychology) — eine vorhandene HR-Funktion mit echtem Mandat für
+  # Führungs- und Organisationsentwicklung ist damit kein reines
+  # Stimmungsmerkmal, sondern zeigt auf ein Instrument mit gemessener
+  # Wirkung. Deshalb bewusst höher gewichtet als coaching_offenheit unten,
+  # die reine Absichtserklärungen ohne belegte Wirkung erfasst. Die genaue
+  # Zahl 0.25 selbst ist trotzdem gesetzt, nicht aus der Metaanalyse
+  # abgeleitet — sie bestimmt nur den Rang, nicht den exakten Wert.
+  hr_funktion:
+    gewicht: 0.25
+    merkmal: hr_funktion_fit
+    standardwert: 0.5
+  # GESCHÄTZT, bewusst niedriger als hr_funktion (siehe Begründung dort):
+  # erkennbare Offenheit für Organisations-Coaching kann eine bloße
+  # öffentliche Werteverkündung ohne belegte Wirkung sein — schwächerer
+  # Anhaltspunkt als eine tatsächlich eingerichtete HR-Funktion mit Mandat.
+  coaching_offenheit:
+    gewicht: 0.2
+    merkmal: coaching_offenheit_fit
+    standardwert: 0.5
+
+# ------------------------------------------------------- Fit-Abbildung
+#
+# Ergänzt am 09.08.2026. Bis dahin hat KEIN Programmteil jemals einen
+# `*_fit`-Wert geschrieben — die Passung oben lief bei jedem Kandidaten auf
+# den `standardwert` 0.5 hinaus. Damit war der mit 0.4 höchstgewichtete
+# Score-Bestandteil eine Konstante ohne jede Wirkung auf die Rangfolge
+# (belegt in interne Recherche (nicht Teil dieser Ablage)).
+#
+# Arbeitsteilung, bewusst so geschnitten: Die Bewertungsstufe beobachtet
+# ("welche Branche, gibt es eine HR-Funktion mit Mandat"), diese Tabelle
+# bewertet ("was ist das für Leadership Choices wert"). Das Modell wird nie
+# gefragt, wie gut ein Kandidat passt — das wäre eine Vertriebsvorliebe, die
+# niemand gemessen hat. `scanner/classify.py` liest ausschließlich diesen
+# Abschnitt (FIT_QUELLFELDER bildet Merkmal auf Antwortfeld ab).
+#
+# ALLE Zahlen hier sind GESCHÄTZT, nicht geeicht (ADR-0012) — sie bestimmen
+# die Reihenfolge, nicht die Wahrheit. Fehlt ein Wert in einer Tabelle, wird
+# das Merkmal gar nicht geschrieben und der neutrale `standardwert` oben
+# greift; eine erfundene Zahl wäre schlechter als eine ehrliche Lücke.
+#
+# ---------------------------------------------------------------------------
+# WARUM `unbekannt` UND `kein_hinweis` HIER ABSICHTLICH FEHLEN
+# ---------------------------------------------------------------------------
+# Korrigiert am 09.08.2026 nach einer Gegenprüfung, die einen Denkfehler in der
+# ersten Fassung aufdeckte. Dort bekam `kein_hinweis` den Wert 0.2 — mit dem
+# Ergebnis, dass ein Kandidat MIT erkannter Firma auf Passung 0.49 kam, ein
+# Fund OHNE jede Firmenerkennung dagegen auf 0.50. Nachgerechnet und belegt:
+# Wer nichts weiß, wurde belohnt. Bei 23 von 35 Funden ohne erkannte Firma
+# hätte das die Rangfolge praktisch umgedreht.
+#
+# Der Denkfehler: "Der Artikel sagt nichts zur Personalfunktion" ist eine
+# Aussage über den ARTIKEL, nicht über die FIRMA. Ein Bericht über eine Fusion
+# schweigt naturgemäß zur Personalabteilung — das macht die Firma nicht
+# schlechter. Genau deshalb steht in prompts/classify_v1.md, dass `unbekannt`
+# und `kein_hinweis` die richtigen Antworten sind und nicht geraten werden soll.
+# Diese Antworten dann abzustrafen, bestraft die Ehrlichkeit des Modells.
+#
+# Regel ab jetzt: NUR echte Beobachtungen über das Unternehmen stehen in einer
+# Tabelle. Fehlt ein Wert, schreibt `scanner/classify.py` das Merkmal gar nicht
+# (siehe fit_werte_aus_antwort) und der neutrale `standardwert` 0.5 greift.
+#
+# Zweiter Gewinn derselben Regel: Ein späterer Artikel, der zu einem Merkmal
+# schweigt, kann einen früheren echten Beleg nicht mehr überschreiben — er
+# schreibt schlicht nichts. Ohne diese Regel hätte "keine Aussage" eine "1.0"
+# verdrängt, weil `_fit_werte` in scanner/report.py bei gleichem Quellenrang
+# den jüngsten Eintrag nimmt.
+fit_abbildung:
+  # Abschnitt 8.2 der Spezifikation grenzt die Zielgruppe nach Größe ein: sehr
+  # kleine und sehr große Unternehmen liegen außerhalb. Die Ränder fliegen seit
+  # dem 08.08.2026 nicht mehr hart raus, sondern ranken niedrig — deshalb
+  # 0.2 statt 0.0: ein sehr kleines Unternehmen bleibt sichtbar, landet aber
+  # hinter jedem Kandidaten im Zielkorridor.
+  mitarbeiterzahl_fit:
+    werte:
+      100_bis_50000: 1.0
+      unter_100: 0.2
+      ueber_50000: 0.2
+  # Hauptsitz ausserhalb Deutschlands ist bereits ein harter Ausschluss
+  # (Entscheidung 06.08.2026) — ein Kandidat mit `nein` erreicht die
+  # Rangfolge gar nicht erst. Der Wert steht hier trotzdem vollständig, damit
+  # die Tabelle nicht stillschweigend unvollständig ist, falls der harte
+  # Ausschluss je fällt.
+  hauptsitz_fit:
+    werte:
+      ja: 1.0
+      nein: 0.0
+  # Familiengeführt am höchsten: laut Spezifikation ausdrücklich bevorzugt,
+  # und Eigentümerführung entscheidet über Beratungsbudgets kürzer als ein
+  # Aufsichtsrat. Private Equity und Börsennotierung sind K.O.-Kriterien
+  # (8.1) — sie stehen hier auf 0.0 aus demselben Grund wie hauptsitz_fit.
+  eigentuemerstruktur_fit:
+    werte:
+      familiengefuehrt: 1.0
+      sonstig: 0.6
+      boersennotiert: 0.0
+      private_equity: 0.0
+  # Neu gebaut am 09.08.2026 nach Spezifikation V0.2, die in 8.2
+  # dreizehn gewollte und in 8.1 dreizehn ungewollte Branchen benennt.
+  #
+  # WARUM DIE ALTE TABELLE WEG MUSSTE, gemessen auf echten Daten: Sie hatte nur
+  # fünf Werte und drehte damit das Kundenurteil um. `Decor Druck Leipzig GmbH`
+  # (klassische Druckerei, laut Spezifikation ausgeschlossen) bekam 1.0, den
+  # Höchstwert, weil eine Druckerei unter `industrie_produktion` fiel. Acht der
+  # dreizehn Ausschlussbranchen landeten auf `handel_dienstleistung: 0.6` und
+  # damit ÜBER dem neutralen Standardwert 0.5 — ein Bonus für genau die Firmen,
+  # die der Kunde nicht will.
+  #
+  # 1.0 = steht auf die Positivliste der Spezifikation (8.2)
+  # 0.6 = größenabhängig; die Branche allein entscheidet nicht, weil gewollte
+  #       und ungewollte Fälle sich denselben Wirtschaftszweig teilen. Die
+  #       Trennung leistet `mitarbeiterzahl_fit`.
+  # 0.0 = harter Ausschluss (8.1). Der Wert steht trotzdem vollständig hier,
+  #       damit die Tabelle nicht stillschweigend unvollständig ist, falls der
+  #       Ausschluss je über die Freigabe-Warteschlange aufgehoben wird.
+  # dazwischen = weder gewollt noch ausgeschlossen, nach Zugang zu
+  #       Beratungsbudgets eingeordnet.
+  #
+  # ALLE Zahlen GESCHÄTZT, nicht geeicht (ADR-0012). Die Spezifikation schreibt in
+  # Abschnitt 13 selbst, die Branchenabgrenzung und die Definition
+  # "margenstark" seien "vor der Umsetzung mit dem Vertrieb zu kalibrieren" —
+  # diese Tabelle ist also ausdrücklich ein Vorschlag an ihn, kein Endstand.
+  branche_fit:
+    werte:
+      # --- die Positivliste der Spezifikation, Abschnitt 8.2
+      automotive: 1.0
+      maschinenbau_industrie: 1.0
+      chemie_pharma_medizintechnik: 1.0
+      energie_versorgung: 1.0
+      it_telekommunikation: 1.0
+      professional_services: 1.0
+      gesundheit_sozial: 1.0
+      # --- größenabhängig: Konzern gewollt, Kleinbetrieb nicht
+      bau_infrastruktur: 0.6
+      handel: 0.6
+      verkehr_logistik: 0.6
+      # --- weder auf der einen noch auf der anderen Liste
+      sonstige_produktion: 0.5
+      sonstige_dienstleistung: 0.4
+      oeffentlich_bildung: 0.3
+      # --- harter Ausschluss, Abschnitt 8.1
+      arbeitnehmerueberlassung_facility: 0.0
+      gastgewerbe: 0.0
+      druck_papier: 0.0
+      landwirtschaft_rohstoffe: 0.0
+      finanz_versicherung: 0.0
+  # Der Abstand zwischen "mit Mandat" und "ohne Mandat" ist Absicht: Eine
+  # Personalabteilung, die Löhne abrechnet, ist kein Ansprechpartner für
+  # Führungskräfteentwicklung. Eine mit erkennbarem Mandat ist die Tür.
+  # Beide Werte liegen ÜBER dem neutralen 0.5 — auch eine Personalabteilung
+  # ohne erkennbares Mandat ist ein positiver Befund gegenüber "wir wissen
+  # nichts". Ein Wert unter 0.5 würde bedeuten, dass eine belegte HR-Funktion
+  # schlechter zählt als gar keine Information, und das ist offensichtlich
+  # falsch herum.
+  hr_funktion_fit:
+    werte:
+      belegt_mit_mandat: 1.0
+      vorhanden_ohne_mandat: 0.6
+  # Bewusst gestufter Abstand zwischen benannter Maßnahme und blosser
+  # Absichtserklärung — genau die Unterscheidung, die das Kernkriterium
+  # verlangt: Werteverkündung ohne Maßnahme ist kein Zielsignal.
+  # `absichtserklaerung` liegt trotzdem über dem neutralen 0.5, weil eine
+  # öffentliche Aussage der Führung laut Kernkriterium ein zulässiger
+  # Zusatzhinweis ist — schwächer als eine Maßnahme, stärker als Schweigen.
+  coaching_offenheit_fit:
+    werte:
+      belegt_konkret: 1.0
+      absichtserklaerung: 0.6
+
+# ------------------------------------------------------------- Dringlichkeit
+#
+# ADR-0012: "Kategorie und Alter der Meldung". Grundwert je Kategorie, der
+# linear über `verfall_tage` gegen 0 abklingt (Formel in scanner/report.py).
+# v1 berichtet nur ANBAHNUNG (ADR-0010) — ERFOLG und KRISE bekommen trotzdem
+# einen Wert, falls sie je erscheinen (Ausnahme-Freigabe über das Ventil,
+# ADR-0013), damit keine Kategorie eine Programmausnahme auslöst.
+dringlichkeit:
+  # GESCHÄTZT: ANBAHNUNG ist laut CLAUDE.md die Kategorie mit "höchster
+  # Priorität" — deshalb der höchste Grundwert. KRISE etwas niedriger
+  # angesetzt, weil sie in v1 nicht das gemessene Kernkriterium ist
+  # (ADR-0010) und nur über das Ventil überhaupt in den Bericht kommt. ERFOLG
+  # am niedrigsten, weil sie keinen Handlungsdruck für einen Erstkontakt
+  # trägt.
+  kategorie_grundwert:
+    ANBAHNUNG: 1.0
+    KRISE: 0.8
+    ERFOLG: 0.4
+    # ERGÄNZT am 10.08.2026 (ADR-0025). Bis dahin fehlte
+    # dieser Schlüssel, und `scanner/report.py` fiel über `.get(kategorie, 0.0)`
+    # still auf 0.0 zurück. Wirkung, an den 82 Kandidaten des Laufs vom
+    # 10.08.2026 nachgerechnet: Jeder Fund ohne Kulturbeleg verlor seine
+    # Dringlichkeit VOLLSTÄNDIG — ein Führungswechsel von gestern stand damit
+    # gleichauf mit einem drei Wochen alten. Zusammen mit dem
+    # Kernkriterium-Faktor von damals 0.25 landeten alle 78 bei Score 0.07 bis
+    # 0.10, also praktisch auf einem Haufen.
+    #
+    # 0.5 heißt: Ein strukturelles Ereignis hat einen eigenen Handlungsdruck,
+    # auch ohne belegten Kulturanspruch. Genau so steht es in der
+    # Abschnitt 5.2 — Führungswechsel, Fusion und Reorganisation sind dort
+    # EINGANGSSIGNALE, nicht Ausschlussgründe. Der halbe Wert gegenüber
+    # ANBAHNUNG hält den Abstand zum belegten Fall.
+    #
+    # GESCHÄTZT wie alle Werte hier (ADR-0012).
+    keine: 0.5
+  # Bewusst identisch mit lauf.yaml: max_alter_tage. Eine Meldung, die den
+  # Altersfilter der harten Regeln (scanner/rules.py) übersteht, ist nie
+  # älter als das dort gesetzte Limit — Dringlichkeit klingt deshalb genau
+  # bis zu dieser Grenze auf 0 ab, nicht willkürlich früher oder später.
+  # GESETZT, keine Messung.
+  #
+  # ENTFERNT am 11.08.2026. Hier stand `verfall_tage: 60` mit dem Kommentar, der
+  # Wert sei „bewusst identisch mit lauf.yaml: max_alter_tage" — dort steht seit
+  # dem 10.08.2026 aber 14. Zwei Dateien, eine Zahl, zusammengehalten von einem
+  # Kommentar: Sie sind auseinandergelaufen, und niemand hat es gemerkt, weil
+  # nichts dabei kaputtgeht. Nachgerechnet am Fund 5746 (EOS, elf Tage alt):
+  # Frische 0,131 statt 0,034 — die Meldung galt als deutlich aktueller als sie
+  # war, und über alle Kandidaten hinweg schrumpfte die Spreizung der Frische auf
+  # ein knappes Viertel.
+  #
+  # Ohne Eintrag zieht `scanner/report.py` die Grenze aus dem Sammelfenster in
+  # lauf.yaml. Eine Zahl, ein Ort. Wer die Frische bewusst länger laufen lassen
+  # will als das Sammelfenster, trägt hier wieder einen Wert ein — dann aber als
+  # bewusste Abweichung, nicht als stille Kopie.
+  # Ergänzt am 09.08.2026, am selben Tag nach Spezifikation V0.2 neu
+  # geordnet. Bis dahin kam die Anlassart im Score überhaupt nicht vor — eine
+  # Stellenanzeige und ein frischer Führungswechsel gleichen Alters landeten
+  # auf demselben Platz.
+  #
+  # Der Faktor multipliziert die Dringlichkeit, er ersetzt sie nicht: Ein
+  # schwächerer Anlass wird abgewertet, verschwindet aber nicht. Fehlt die
+  # Anlassart ganz, greift der Wert von `keine` — bewusst nicht 0.0, sonst
+  # würde eine Datenlücke einen Kandidaten aus der Liste kippen. `keine` liegt
+  # gleichauf mit `sonstiges` und damit hinter jedem benannten Anlass. Wer
+  # will, dass eine Datenlücke gar keinen Abschlag bekommt, setzt `keine` auf
+  # 1.0. In der Praxis selten: `anlassart` ist im Antwortformat der
+  # Bewertungsstufe Pflichtfeld, NULL kann nur in Altzeilen stehen.
+  #
+  # ACHTUNG bei jeder Änderung dieser Liste: Ein Schlüssel, der hier fehlt,
+  # löst KEINEN Fehler aus. `scanner/report.py` liest ihn mit
+  # `faktoren.get(anlassart, standard)` und fällt still auf den Wert von
+  # `keine` zurück. Wer eine Anlassart in `scanner/classify.py` oder
+  # `scanner/triage.py` ergänzt, muss sie hier mit eintragen — sonst wirkt sie
+  # unbemerkt als schwächster Anlass.
+  #
+  # NEU GEORDNET am 09.08.2026 nach Spezifikation V0.2. Er hat seine
+  # Eingangssignale in Abschnitt 5.2 auf vier gekürzt und ausdrücklich
+  # geschrieben: „Die folgende Liste ist nach Wichtigkeit sortiert."
+  # Seine Reihenfolge, in unsere Anlassarten übersetzt:
+  #
+  #   1. Restrukturierung mit erkennbarem Kulturanspruch  -> reorganisation
+  #   2. Stellenausschreibung CEO/CHRO/Head of Culture    -> stellenanzeige
+  #   3. Öffentliche Führungsaussagen                     -> direkt
+  #   4. Nachfolge im Familienunternehmen                 -> fuehrungswechsel
+  #
+  # Bis zu diesem Datum stand die Tabelle GENAU UMGEKEHRT zu seiner Liste:
+  # `stellenanzeige` hatte 0.6 und lag damit ganz unten, obwohl es sein Rang 2
+  # ist; `fuehrungswechsel` und `fusion` standen mit 1.0 oben, obwohl beide in
+  # der neuen Liste nicht mehr auftauchen.
+  #
+  # WARUM DIE SPREIZUNG JETZT SCHMALER IST (0.75 bis 1.0 statt 0.5 bis 1.0):
+  # Die einzige belastbare Messung, die dazu öffentlich vorliegt (UserGems,
+  # 4,2 Mio. Firmen und 2,28 Mio. Verkaufschancen), reiht Firmenereignisse nach
+  # ihrer Wirkung auf die Entstehung echter Verkaufschancen so: Funding 71 %,
+  # Layoffs 69 %, Hiring 68 %, Übernahme 64 %, Führungswechsel 63 %. Alles
+  # liegt im Mittelfeld; Cognism stuft dieselben drei öffentlichen Ereignisarten
+  # einheitlich als „Signal strength = Medium" ein. Eine breite Spreizung würde
+  # also eine Trennschärfe behaupten, die in den Daten nicht vorhanden ist.
+  # Belege: interne Recherche (nicht Teil dieser Ablage).
+  #
+  # WICHTIGE EINSCHRÄNKUNG: Alle diese Zahlen stammen aus dem Software-Vertrieb.
+  # Es existiert KEINE Studie, die misst, welche Ereignisart zu einem Beratungs-
+  # oder Coaching-Mandat führt — sechs Suchrichtungen, kein Treffer. Die
+  # Reihenfolge hier folgt deshalb der Spezifikation, nicht der Messung; die
+  # Messung begründet nur, warum die Abstände klein bleiben.
+  #
+  # `fusion` und `tarifvertrag` stehen nicht mehr auf der Liste der Spezifikation, bleiben
+  # aber erhalten und rangieren hinter den vier genannten. Sie zu löschen hätte
+  # 41 Prozent des bewerteten Bestands die Einordnung genommen, ohne belegten
+  # Gewinn — Entscheidung des Auftraggebers, 09.08.2026.
+  #
+  # NICHT geändert wurde `verfall_tage`. Beim Nachrechnen zeigte sich, dass die
+  # Frische bereits der dominierende Faktor ist: Der Abklingfaktor läuft linear
+  # von 1.0 auf 0.0, überstreicht also den vollen Bereich, während die
+  # Anlassart nur noch zwischen 0.75 und 1.0 spreizt. Ein Nachschärfen wäre
+  # doppelt gemoppelt.
+  #
+  # ALLE Faktoren GESCHÄTZT, nicht geeicht (ADR-0012).
+  anlassart_faktor:
+    reorganisation: 1.0
+    stellenanzeige: 0.95
+    direkt: 0.9
+    fuehrungswechsel: 0.85
+    fusion: 0.8
+    tarifvertrag: 0.8
+    # GESENKT am 10.08.2026 von 0.75 auf 0.4 (ADR-0025). Das ist die Kehrseite
+    # davon, dass Funde ohne Kulturbeleg jetzt echte Dringlichkeit bekommen:
+    # Diese beiden Werte sind KEIN benannter Anlass, sondern die Auffangbecken.
+    # Im Lauf vom 10.08.2026 trugen sie 45 der 82 Kandidaten — bliebe der alte
+    # Abstand von nur 0.25 zum stärksten Anlass bestehen, würde die Lockerung
+    # vor allem Restposten nach oben spülen statt Führungswechsel und Fusionen.
+    # Der Abstand trennt jetzt das Benannte vom Unbenannten, nicht mehr
+    # Nuancen innerhalb der benannten Anlässe.
+    sonstiges: 0.4
+    keine: 0.4
+
+# ------------------------------------- Welche Anlässe allein als Lead zählen
+#
+# Ergänzt am 10.08.2026 (ADR-0025: „das mit dem Kultur
+# und Führung nicht so streng, es muss nicht beides passieren").
+#
+# Bis dahin galt: Ein Fund war nur dann ein Kandidat, wenn er BEIDES trug —
+# einen geschäftlichen Anlass UND einen erkennbaren Kulturanspruch der Führung.
+# Fehlte der zweite Teil, erschien er als „Ereignis ohne Menschen-Bezug" ganz
+# unten in der Liste. Gemessen am 10.08.2026 traf das 78 von 82 Kandidaten,
+# darunter 17 Führungswechsel, 9 Fusionen und 8 Reorganisationen.
+#
+# Diese Liste dreht das um: Wer einen der hier genannten Anlässe trägt, ist
+# ein eigenständiger Lead — auch ohne belegten Kulturanspruch. Er rangiert
+# weiter hinter einem belegten Fall, aber nicht mehr im Restposten.
+#
+# WAS DAS FÜR KARSTENS KRITERIUM BEDEUTET, offen benannt statt versteckt:
+# Sein Abschnitt 1.1 verlangt den Kulturanspruch für ein ZIELSIGNAL. Diese
+# Liste weicht das Kriterium NICHT auf — das Urteil `zielsignal` bleibt exakt
+# so streng wie zuvor, und die versprochene Trefferquote misst weiterhin nur
+# diese Fälle. Was sich ändert, ist allein die Sichtbarkeit der Stufe darunter.
+# Abschnitt 5.2 der Spezifikation deckt das: Dort sind Führungswechsel, Fusion
+# und Reorganisation ausdrücklich Eingangssignale, und sein Abgrenzungshinweis
+# sagt, reine Strukturmaßnahmen flössen „entsprechend NIEDRIGER in das
+# Scoring ein" — niedriger, nicht heraus.
+#
+# Wer einen Anlass hier entfernt, macht ihn wieder zum Restposten; wer einen
+# ergänzt, muss ihn auch in `anlassart_faktor` oben eintragen.
+anlass_zaehlt_als_lead:
+  - fuehrungswechsel
+  - fusion
+  - reorganisation
+  - stellenanzeige
+  - tarifvertrag
+
+# --------------------------------------------------------------- Anhäufung
+#
+# Ergänzt am 11.08.2026 (ADR-0026). Anforderung: Veränderungen sollen nicht nur
+# je Meldung sichtbar sein, sondern in der Firmenakte auflaufen und dort messbar
+# in die Rangfolge eingehen.
+#
+# Was schon da war: Die Datenbank sammelt seit dem 06.08.2026 eine Firmenakte —
+# `companies`, `company_facts` mit Quelle und Datum je Merkmal, `events` mit
+# erstem und letztem Signaldatum, `findings.company_id` als Verbindung. Das
+# stimmt, und es füllt sich bei jedem Lauf.
+#
+# Was fehlte: Niemand hat diese Geschichte je zurückgelesen. Eine Firma mit
+# einem Führungswechsel im August und einem Kulturprogramm im November bekam
+# exakt denselben Rang wie eine Firma mit einer einzigen Pressemeldung. Genau
+# das ist aber das stärkste Signal, das diese Maschine überhaupt erzeugen kann:
+# nicht ein lautes Ereignis, sondern ein Unternehmen, das über Monate in
+# Bewegung bleibt.
+#
+# Die Zahlen wirken als MULTIPLIKATOR auf den fertigen Score, wie schon der
+# Kernkriterium-Faktor. Ein einzelnes Signal ergibt exakt 1.0 — im Normalfall
+# ändert sich also nichts.
+#
+# WICHTIG ZUR ERWARTUNG: Diese Werte zeigen erst nach mehreren Wochen Betrieb
+# Wirkung. Am 11.08.2026 existieren zwei Lauftage; fast alle Mehrfachfunde
+# stammen vom selben Tag und bekommen wegen `bonus_je_monat_spanne` nur den
+# kleinen Anteil. Das ist gewollt: Fünf Artikel über dieselbe Ankündigung in
+# einer Woche sind Presseecho, fünf über vier Monate sind ein Vorgang.
+#
+# ALLE Werte GESCHÄTZT, nicht geeicht (ADR-0012).
+anhaeufung:
+  # Je zusätzlichem Fund derselben Firma. Zwei Funde ergeben 1.12, fünf 1.48.
+  bonus_je_signal: 0.12
+  # Je Monat zwischen erstem und letztem Signal, gedeckelt bei sechs Monaten.
+  # Das ist der eigentliche Hebel — er trennt Dauer von Lautstärke.
+  bonus_je_monat_spanne: 0.08
+  # Harte Obergrenze. Ohne sie könnte eine viel beschriebene Firma jede
+  # inhaltliche Bewertung überstimmen, und der Score wäre wieder eine
+  # Bekanntheitsmessung statt einer Bedarfsmessung.
+  bonus_obergrenze: 1.5
+
+# ------------------------------------------------ Nachfolge-Fenster (Vorlauf)
+#
+# Ergänzt am 11.08.2026 nach einer Literaturrecherche zu der Frage, woran sich
+# eine BEVORSTEHENDE Transformation von aussen erkennen lässt. Der Anlass war
+# ein unbequemer Befund: Die frei zugängliche Presse berichtet fast nur
+# Rückblicke. Von fünf inhaltlich passenden Fällen war nach sauberer Prüfung
+# keiner bevorstehend, drei waren abgeschlossen.
+#
+# Der tragende Befund aus der Forschung, drei unabhängige Stränge:
+#
+#   Wangrow, Schepker und Barker (Journal of General Management 50(2), 2025,
+#   271 Industrieunternehmen über 1.000 Beschäftigte): Ein Wechsel an der Spitze
+#   wirkt NUR über den anschliessenden Austausch des Führungsteams auf
+#   strategischen Wandel. Der Wechsel allein ist kein Signal.
+#
+#   Pan, Wang und Weisbach (Review of Financial Studies 29(11), 2016): In den
+#   ersten drei Jahren einer Amtszeit wird desinvestiert, danach investiert —
+#   Unterschied 6 bis 8 Prozentpunkte der Investitionsquote, nach Aussage der
+#   Autoren in derselben Grössenordnung wie Konjunkturzyklen.
+#
+#   Behr und Fehre (Business Research 12(2), 2019), speziell für deutsche
+#   HDAX-Unternehmen: „window of opportunity to initiate strategic change
+#   shortly after the succession event".
+#
+# Praktische Übersetzung: Eine Firma mit EINEM Führungswechsel gehört nicht in
+# die Kandidatenliste, sondern auf eine Beobachtungsliste. Erscheint innerhalb
+# des Fensters eine ZWEITE Personalie, ist das der Vorlauf, den die Presse sonst
+# nicht hergibt — und diese Meldungsart liefern die Personalien-Rubriken der
+# Fachpresse ohnehin. Es braucht dafür keine neue Quelle und keine Kosten.
+#
+# ALLE Werte GESCHÄTZT (ADR-0012); die 36 Monate sind aus Pan/Wang/Weisbach
+# abgeleitet, die Gewichtung darin ist gesetzt.
+nachfolge_fenster:
+  # Monate, in denen eine zweite Personalie als Fortsetzung gilt.
+  fenster_monate: 36
+  # Innerhalb der ersten zwölf Monate ist die Wahrscheinlichkeit am höchsten
+  # (Murphy/Zimmerman 1993 und Pourciau 1993 zeigen den Schwerpunkt der
+  # Restrukturierungsaufwendungen im Jahr des Wechsels).
+  hochphase_monate: 12
+  # Multiplikator auf die Priorität, wenn eine zweite Personalie im Fenster
+  # liegt. Bewusst kräftig: Das ist der einzige belegte Vorlaufindikator, den
+  # dieses System mit vorhandenen Quellen überhaupt sehen kann.
+  bonus_zweite_personalie: 1.4
+  # Anlassarten, die als Personalie zählen.
+  personalien_anlassarten:
+    - fuehrungswechsel

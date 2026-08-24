@@ -1,0 +1,82 @@
+# Ausschlusswoerter Finanzdienstleistung (ADR-0016, Schritt 7).
+#
+# Wortliste statt Nachschlagen in einem amtlichen Register: Ein Firmenname wie
+# "Sparkasse Musterstadt" oder "Volksbank Rhein-Main eG" traegt seine Branche
+# im Namen, das ist schneller und robuster als jede externe Abfrage. Match ist
+# ein GANZES Wort (Wortgrenze, gross-/kleinschreibungsunabhaengig) gegen den
+# Firmennamen, kein reiner Teilstring-Treffer -- siehe scanner/rules.py
+# _branche_treffer().
+#
+# Herkunft der Liste: Die ersten zehn Woerter stehen woertlich im Auftrag zu
+# diesem Bauschritt (Schritt 7 der Plan-Datei). Ergaenzt um eine kleine, aus
+# denselben Gruenden naheliegende Auswahl (Genossenschafts-/Landesbanken,
+# Rueckversicherung, Investment-/Fondsgesellschaft, Factoring, Pfandbrief,
+# Buergschaftsbank) -- keine externe Primaerquelle dafuer eingesehen, weil das
+# Wort selbst der Beleg ist (kommt es im Namen vor, ist die Branche erkennbar).
+#
+# GRENZE, ehrlich benannt: Eine Wortliste erkennt nur, was sich im NAMEN
+# ausdrueckt. Eine Finanzholding ohne Branchenwort im Namen faellt durch diese
+# Regel nicht auf -- dafuer waere ein amtliches Register (z.B. die
+# BaFin-Unternehmensdatenbank) noetig, das dieser Bauschritt laut Auftrag
+# ausdruecklich NICHT umsetzt (Wortliste ist die vereinbarte Loesung).
+#
+# Stand: 2026-08-06
+
+version: 2
+stand: "2026-08-09"
+
+# --------------------------------------------------------------------------
+# Vom Modell erkannte Branchen, die zum Ausschluss führen (V0.2, Abschnitt 8.1)
+# --------------------------------------------------------------------------
+#
+# Ergänzt am 09.08.2026. Die Spezifikation benennt dreizehn Branchen, die nicht
+# will. Fünf davon lassen sich NICHT über die Branche allein ausschließen, weil
+# sie sich von einer gewollten Branche nur durch die Größe unterscheiden:
+#
+#   „kleine Bauunternehmen"        gegen „Bau- und Infrastrukturkonzerne"
+#   „kleine Handwerksbetriebe"     gegen dieselben
+#   „Einzelhandel / LEH"           gegen „größere Handelsunternehmen"
+#   „Spedition / kleiner Transport" gegen „Logistik-Konzerne"
+#   „Taxi / Mietwagen"             gegen dieselben
+#
+# Beide Seiten teilen sich denselben amtlichen Wirtschaftszweig. Eine
+# Branchenliste kann sie prinzipiell nicht trennen — das leistet die zweite
+# Achse `mitarbeiterzahl_fit` in config/scoring.yaml, genau die
+# Kreuzklassifikation, die ISIC Rev. 4 für solche Fälle vorsieht.
+#
+# ABWEICHUNG, ehrlich benannt: Die Entscheidung vom 09.08.2026 lautete „neun
+# hart, vier abwerten". Beim Bauen zeigte sich, dass auch „Taxi / Mietwagen"
+# größenabhängig ist — es teilt sich den Wirtschaftszweig mit den gewollten
+# Logistik-Konzernen. Daraus wurde acht hart, fünf abwerten. Das Prinzip ist
+# unverändert: eindeutige Branchen hart, größenabhängige über das Gewicht.
+#
+# Die vier Werte hier decken acht der dreizehn Kundeneinträge ab:
+# Gebäudereinigung, Reinigungs-/Facility-Dienste, Sicherheitsdienste,
+# Callcenter/BPO und Zeitarbeit fallen gemeinsam unter den ersten Wert.
+ausschluss_branchen:
+  - arbeitnehmerueberlassung_facility
+  - gastgewerbe
+  - druck_papier
+  - landwirtschaft_rohstoffe
+
+ausschlusswoerter:
+  # ------------------------------------------------------- wörtlich aus dem Auftrag
+  - Bank
+  - Sparkasse
+  - Volksbank
+  - Raiffeisen
+  - Versicherung
+  - Kapitalanlage
+  - Vermögensverwaltung
+  - Leasing
+  - Bausparkasse
+  - Kreditinstitut
+  # ------------------------------------------------------- naheliegende Ergänzung
+  - Landesbank
+  - Genossenschaftsbank
+  - Rückversicherung
+  - Investmentgesellschaft
+  - Fondsgesellschaft
+  - Factoring
+  - Pfandbrief
+  - Bürgschaftsbank

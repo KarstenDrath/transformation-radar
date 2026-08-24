@@ -1,0 +1,314 @@
+# Übergabe des Transformation Signal Scanners
+
+Stand: 15.08.2026 · Für Leadership Choices GmbH
+
+**Im Klartext: Dieses Dokument beschreibt, was Sie bekommen, was es kostet, was
+Sie tun müssen und was noch offen ist. Der letzte Abschnitt ist der wichtigste —
+dort steht, was vor dem Produktivbetrieb geklärt sein muss.**
+
+---
+
+## 1. Was das System tut
+
+Einmal pro Woche durchsucht es 58 frei zugängliche deutsche Wirtschafts- und
+Fachmedien nach Meldungen über Unternehmen, bei denen gerade etwas passiert, das
+Bedarf an Führungs- und Organisationsentwicklung auslösen kann: ein Wechsel an
+der Spitze, eine Fusion, ein Umbau, eine Kulturinitiative.
+
+Jede Meldung durchläuft fünf Stufen. Zuerst wird sie kostenlos eingesammelt.
+Dann sortiert ein günstiges KI-Modell offensichtliches Rauschen aus. Danach wird
+bestimmt, über welche Firma die Meldung überhaupt handelt. Erst dann greifen die
+harten Ausschlusskriterien aus Ihrem Abschnitt 8.1. Was übrig bleibt, wird gegen
+Ihr inhaltliches Kernkriterium bewertet — das ist der teure und der wertvolle
+Schritt. Am Ende entsteht eine Excel-Datei mit Rangfolge, Begründung, Belegzitat
+und Gesprächsaufhänger.
+
+**Das System versendet nichts.** Es legt eine Datei ab, die ein Mensch prüft.
+
+---
+
+## 2. Was ein Betrieb kostet
+
+Die Kosten hängen fast vollständig davon ab, **wie viele neue Meldungen
+inhaltlich bewertet werden**. Alles andere ist Kleingeld. Deshalb hier keine
+einzelne Wochenzahl, sondern die Rechnung dahinter — sie stimmt auch dann noch,
+wenn eine Woche einmal ruhig oder besonders voll ist.
+
+| Posten | Preis | Grundlage |
+|---|---|---|
+| Artikel einsammeln | 0,00 USD | Direktabruf bei den Quellen, keine bezahlte Suche |
+| Grundlast je Lauf | rund 0,30 USD | Vorauswahl, Firmenerkennung, Bericht |
+| **je inhaltlich bewerteter Meldung** | **0,066 USD** | 395 Bewertungen für 26,15 USD, gemessen bis 16.08.2026 |
+| je abgerufenem Ansprechpartner | rund 0,003 USD | 20 Firmen für 0,068 USD |
+
+**Was das praktisch bedeutet.** Von allen bisher eingesammelten Meldungen gingen
+**13,9 Prozent** in die teure Bewertung — der Rest wurde vorher aussortiert,
+kostenlos oder für Bruchteile eines Cents. Ein Lauf kostet also ungefähr:
+
+> 0,30 USD + (neue Meldungen × 0,139 × 0,066 USD)
+
+Bei 100 neuen Meldungen in der Woche sind das **rund 1,20 USD**, bei 300 rund
+**3 USD**. Zwei gemessene Läufe zum Vergleich: einer ohne neue Meldungen kostete
+**0,36 USD**, einer mit 107 Bewertungen **6,16 USD**.
+
+**Eine echte Messung vom 24.08.2026, nach acht Tagen Pause:** 466 neue Meldungen
+eingesammelt, davon gingen 65 in die inhaltliche Bewertung. **Kosten: 4,79 USD.** Die Formel
+oben hätte 4,58 USD vorhergesagt — sie ist also belastbar. Darin enthalten sind rund 1,90 USD,
+die durch zwei überflüssige Wiederaufnahmen entstanden (siehe unten); ein glatter Lauf hätte
+etwa 2,90 USD gekostet.
+
+**Zum Vergleich, was ein normaler Wochenlauf kostet:** Bei wöchentlichem Betrieb kommen etwa
+halb so viele Meldungen zusammen, also rund **1,50 bis 2,50 USD je Lauf** oder **6 bis 10 USD
+im Monat**.
+
+**Der Bericht selbst kostet auch etwas** — er schreibt für jeden neuen Kandidaten einen
+Gesprächsaufhänger, und der entsteht durch einen Modellaufruf. Gemessen: 19 Aufhänger für
+0,19 USD, also rund einen Cent je Kandidat.
+
+> **Wichtig zur Wiederaufnahme:** `uv run scanner run --resume <Nr>` setzt **nicht** dort fort,
+> wo abgebrochen wurde. Es startet alle Stufen neu und überspringt nur, was bereits bezahlt
+> ist. Sammeln und Vorauswahl laufen also erneut und kosten erneut — gemessen rund 1 USD je
+> Wiederaufnahme. **Wurde der Lauf erst in der Bewertungsstufe unterbrochen, ist der günstigste
+> Weg `uv run scanner report`**: Das holt nur den fehlenden letzten Schritt.
+
+**Wie viele Meldungen wirklich pro Woche dazukommen, ist noch offen.** An den
+beiden Tagen nach Umstellung auf das reguläre Zeitfenster waren es 20 und 10 —
+das ist wenig, kann aber daran liegen, dass die Quellen zu diesem Zeitpunkt
+frisch abgesucht waren. **Für eine belastbare Wochenzahl braucht es vier Wochen
+Regelbetrieb.** Bis dahin ist die Formel oben verlässlicher als jede
+Wochenangabe.
+
+Die Abrechnung läuft über einen eigenen Anthropic-Zugang, den Sie selbst
+anlegen. Die Kosten entstehen direkt bei Ihnen und sind dort einsehbar.
+
+**Die harte Bremse:** In `config/lauf.yaml` steht `max_kosten_usd: 16.0`. Wird
+dieser Betrag in einem Lauf erreicht, bricht das Programm ab, **bevor** es den
+nächsten Aufruf sendet — nicht danach. Ein Lauf kann diesen Betrag also nicht
+überschreiten. Wer vorsichtiger sein will, senkt die Zahl.
+
+**Eine Stellschraube, die den größten Posten halbieren kann:** In
+`config/modelle.yaml` steht bei der Bewertungsstufe `effort: high` — die
+Denk-Tiefe des Modells. Eine Messung vom 15.08.2026 an acht Fällen zeigte: Das
+Modell kommt bei zweimaliger Befragung mit *derselben* Einstellung nur auf
+62 Prozent identische Urteile; der Vergleich mit `medium` lag bei 50 Prozent.
+Der Unterschied liegt also innerhalb der ohnehin vorhandenen Schwankung. Wer
+`medium` einträgt, spart etwa die Hälfte der Bewertungskosten. Die Stichprobe
+ist mit acht Fällen klein — wir haben die Einstellung deshalb unverändert
+gelassen und legen Ihnen die Entscheidung vor.
+
+---
+
+## 3. Wie Sie es bedienen
+
+Alles läuft über eine Kommandozeile. Fünf Befehle genügen im Alltag:
+
+```bash
+uv run scanner run                            # der wöchentliche Durchlauf
+uv run scanner ansprechpartner --aus-excel    # Namen für die angekreuzten Firmen
+uv run scanner ansprechpartner --top 10       # Namen für die obersten Kandidaten
+uv run scanner report                         # Excel neu erzeugen
+uv run scanner entscheiden <Nr> freigegeben   # siehe Hinweis unter der Tabelle
+```
+
+> **`entscheiden` und `vertrieb` sind derzeit nicht benutzbar.** Beide Befehle erwarten
+> die **Fund-Nummer** aus der Datenbank. Die steht im Blatt „Kandidaten“ nirgends —
+> Spalte A zeigt den **Rang**, und der ist eine Sortiernummer, die sich bei jedem Lauf
+> ändert. Wer den Rang eintippt, entscheidet über einen anderen Fund, ohne Fehlermeldung.
+>
+> **Halten Sie Ihre Entscheidungen deshalb in der Excel-Spalte „Ihre Entscheidung“ fest.**
+> Wichtig zu wissen: Diese Eintragung bleibt in *dieser* Datei. Der Bericht der nächsten
+> Woche entsteht neu aus der Datenbank und zeigt den Kandidaten wieder als offen. Die
+> alten Dateien bleiben alle liegen, es wird nie etwas überschrieben.
+>
+> Damit die Entscheidungen dauerhaft im System stehen, muss die Fund-Nummer als Spalte in
+> die Arbeitsmappe. Das ist der nächste Ausbauschritt und mit dem Ersteller zu klären.
+
+> **Der Wochenlauf läuft in einem eigenen Fenster.** Sagen Sie zu Claude „Starte den Lauf",
+> dann öffnet es ein zweites Fenster, in dem der Durchlauf sichtbar abläuft — unabhängig
+> davon, was Sie mit Claude weiter machen. **Am Ende öffnet sich der Bericht von selbst.**
+>
+> Der Grund: Befehle, die Claude direkt ausführt, werden nach zehn Minuten abgeschnitten.
+> Ein Lauf braucht länger. Bräche er ab, kostet das Fortsetzen erneut, weil Sammeln und
+> Vorauswahl von vorn beginnen.
+>
+> Von Hand geht es genauso — `scripts\lauf-starten.ps1` doppelklicken oder in PowerShell
+> `uv run scanner run` tippen.
+
+Der wöchentliche Durchlauf dauert je nach Menge zwischen zwanzig Minuten und
+zwei Stunden. Er kann jederzeit abgebrochen und später fortgesetzt werden:
+Bereits bewertete Meldungen werden nicht erneut bezahlt.
+
+### Der übliche Ablauf
+
+1. `uv run scanner run` — der Durchlauf erzeugt die Excel unter `berichte/`.
+2. Die Datei öffnen und durchsehen.
+3. In der dritten Spalte **„Person gesucht?"** bei jeder Firma, zu der Sie den
+   Ansprechpartner brauchen, **„ja"** auswählen.
+4. Datei **speichern und schließen**. Das ist wichtig — solange Excel sie
+   geöffnet hält, kann das Programm nicht hineinschreiben und sagt Ihnen das.
+5. `uv run scanner ansprechpartner --aus-excel` — die Namen stehen danach in
+   derselben Zeile derselben Datei. Alles, was Sie sonst eingetragen haben,
+   bleibt unverändert stehen.
+
+### Wenn etwas schiefgeht
+
+Ein Fehler in einem einzelnen Schritt beendet den Lauf in aller Regel nicht mehr.
+Die Excel entsteht trotzdem, trägt oben ein rotes Feld **„TEILERGEBNIS"** und im
+Blatt **„Technik"** in der Zeile **„Was ist jetzt zu tun?"** steht der nächste
+Schritt im Klartext — meist: nichts tun, eine Quelle war kurz nicht erreichbar
+und wird beim nächsten Lauf erneut versucht.
+
+Zwei Schritte halten den Lauf weiterhin an, und zwar mit Absicht: die harten
+**Ausschlussregeln**, weil ohne sie die teure Bewertung für längst
+ausgeschlossene Firmen bezahlt würde, und die **Berichtserstellung**, weil ein
+Lauf ohne Datei kein Ergebnis hat. Fällt die günstige Vorauswahl komplett aus,
+werden die beiden bezahlten Schritte danach übersprungen — sonst würde für
+ungefiltertes Rauschen bezahlt. In beiden Fällen bleibt der bisherige Stand
+erhalten, und der nächste Lauf holt das Fehlende nach, ohne etwas doppelt zu
+bezahlen.
+
+Was genau ausgefallen ist, steht im selben Blatt unter „Die einzelnen Stufen".
+
+Die vollständige Installationsanleitung steht in `README.md`. **Für Windows
+Schritt für Schritt von einem leeren Rechner an: `EINRICHTUNG-WINDOWS.md`**
+im selben Ordner wie dieses Dokument.
+
+---
+
+## 4. Die Ansprechpartner — und warum nicht bei allen einer steht
+
+Sie kreuzen an, zu welchen Firmen Sie den Namen brauchen. Das System sucht ihn
+dann und trägt ihn in dieselbe Zeile ein.
+
+**Bei etwa jeder dritten Firma findet es keinen.** Gemessen am 16.08.2026:
+14 Namen bei 20 abgefragten Firmen. Dann steht in der Spalte
+**„kein Name gefunden"** und daneben **„im Artikel nicht genannt"** — dort
+müssen Sie selbst nachsehen. Eine leere Zelle bekommen Sie nicht; Sie sehen
+immer, ob gefragt wurde und was dabei herauskam.
+
+**Warum nicht einfach alle Namen auf Vorrat?** Wer einen Namen speichert, muss
+die betreffende Person nach Art. 14 DSGVO binnen eines Monats darüber
+informieren — oder spätestens beim ersten Kontakt, je nachdem, was zuerst
+eintritt. Bei zehn Namen für zehn geplante Anrufe geschieht das im Gespräch.
+Bei 133 Namen für zehn Anrufe müssten 123 Menschen angeschrieben werden, mit
+denen niemand sprechen will.
+
+Daraus folgen zwei Grenzen, die das Programm selbst durchsetzt:
+
+- **Jeder Name löscht sich nach 30 Tagen von selbst.** Das Datum steht bei
+  jedem Namen einzeln in der Datenbank und wird bei jedem Abruf geprüft, nicht
+  bei Gelegenheit. Eine spätere Änderung dieser Zahl verlängert die
+  Aufbewahrung bereits gespeicherter Namen nicht.
+- **Eine Mengenbegrenzung gibt es nicht.** Sie entscheiden, wie viele Gespräche
+  Sie in einer Woche vorbereiten. Zu bedenken ist dabei: Für jeden gespeicherten
+  Namen entsteht die Informationspflicht nach Art. 14 DSGVO auch dann, wenn der
+  Anruf am Ende nicht stattfindet.
+
+Mit `uv run scanner kontakte-loeschen "<Firma>"` schaffen Sie sofort Platz.
+
+**Die Namen stammen ausschließlich aus dem Artikel**, der auch den Anlass trägt.
+Kein Impressum (dessen Auswertung für Werbezwecke hält die Datenschutzkonferenz
+für unzulässig), kein LinkedIn, keine Suche im Netz, keine erratenen
+E-Mail-Adressen. Jeder Name wird maschinell gegen den Artikeltext geprüft: Was
+dort nicht wörtlich steht, erscheint nicht.
+
+Widerspricht jemand am Telefon, genügt ein Befehl — die Person wird sofort
+gelöscht und nie wieder ermittelt:
+`uv run scanner kontakt-sperren "<Firma>" "<Name>"`
+
+---
+
+## 5. Was Sie beim Anruf sagen müssen
+
+Der Wortlaut steht im Blatt „Legende" jeder Excel-Datei. Sinngemäß: woher der
+Name stammt, wozu er genutzt wird, dass widersprochen werden kann.
+
+**Zusätzlich, davon unabhängig:** Für einen Werbeanruf im geschäftlichen Bereich
+verlangt § 7 Abs. 2 Nr. 1 UWG eine mutmaßliche Einwilligung. Ein Anruf ist nicht
+allein deshalb zulässig, weil der Name öffentlich steht — es braucht einen
+sachlichen Grund für die Annahme, dass das Gespräch erwünscht ist. Der
+Gesprächsaufhänger in der Excel nennt Ihnen diesen Grund, ist aber **keine
+rechtliche Freigabe**. Die Einzelfallprüfung bleibt bei Ihnen.
+
+---
+
+## 6. Was das System bewusst nicht kann
+
+Es wertet keine Bewertungsportale aus (Kununu, Glassdoor) und keine beruflichen
+Netzwerke (LinkedIn, Xing) — deren Nutzungsbedingungen untersagen maschinelles
+Auslesen. **Das ist die größte inhaltliche Lücke:** Stimmungsdaten von
+Beschäftigten gibt es sonst nirgends öffentlich, und einen gleichwertigen Ersatz
+haben wir nicht gefunden.
+
+Es nutzt keine kostenpflichtigen Datenquellen, führt keine Zusammenführung über
+das Handelsregister durch und hat keine CRM-Anbindung.
+
+Von den drei Kategorien wird in dieser Fassung nur ANBAHNUNG gemessen und mit
+einer Trefferquote hinterlegt. ERFOLG und KRISE werden vergeben und berichtet,
+aber nicht belegt.
+
+---
+
+## 7. Was vor dem Produktivbetrieb geklärt sein muss
+
+Diese Punkte sind offen. Sie betreffen nicht die Technik, sondern den
+rechtlichen Rahmen — und sie liegen jetzt bei Ihnen als Verantwortlichem.
+
+**Erstens: der Auftragsverarbeitungsvertrag mit Anthropic — geklärt, aber
+abzulegen.** Die Artikeltexte gehen zur Bewertung an einen Anbieter mit Sitz in
+den USA. Ein Auftragsverarbeitungsvertrag ist dafür Pflicht. Die gute Nachricht:
+Er muss nicht verhandelt werden. In Anthropics Commercial Terms, Abschnitt C,
+steht wörtlich, dass das Data Processing Addendum „incorporated into these Terms
+by reference" ist — wer einen API-Zugang anlegt, hat ihn damit.
+
+Zu tun bleibt: den Vertragstext einmal herunterladen und ablegen. Bei einer
+Datenschutzprüfung muss er vorgezeigt werden, und dann reicht es nicht zu wissen,
+dass er existiert.
+
+**Zweitens: das Verzeichnis von Verarbeitungstätigkeiten** nach Art. 30 DSGVO
+und die Prüfung, ob eine Datenschutz-Folgenabschätzung nach Art. 35 nötig ist.
+
+**Drittens: die Löschfristen — gebaut, aber von Ihnen zu bestätigen.** Seit dem
+16.08.2026 löscht das System selbständig: Artikeltexte samt der daraus
+stammenden Zitate und Gesprächsaufhänger nach 180 Tagen, Ansprechpartner nach
+30 Tagen. Die Widerspruchs-Sperrliste bleibt dauerhaft, sonst würde jeder
+Widerspruch nach kurzer Zeit wirkungslos.
+
+Die Löschung läuft als erster Schritt jedes Durchlaufs und wird protokolliert,
+auch wenn nichts abgelaufen war. Was zuletzt gelöscht wurde, steht im Blatt
+„Technik" der Excel, Abschnitt 5 — dort auch das Datum des ältesten noch
+lesbaren Artikels als Gegenprobe.
+
+**Die 180 Tage sind ein Vorschlag mit Begründung, keine gesetzliche Frist.** Das
+Gesetz nennt keine; es verlangt, dass Sie als Verantwortlicher sie aus dem Zweck
+herleiten und dokumentieren. Unsere Herleitung steht in `PRIVACY.md`. Wenn bei
+Ihnen jemand auch nach acht Monaten noch auf einen alten Kandidaten zurückkommt,
+ist die Zahl zu niedrig — sie steht in `config/lauf.yaml` unter `aufbewahrung`
+und ist eine Zeile.
+
+**Viertens: die Rollenverteilung.** Solange HDS das System betrieben hat, war die
+Arbeitsannahme: Leadership Choices ist Verantwortlicher, HDS verarbeitet
+weisungsgebunden. Mit der Übergabe des Betriebs entfällt diese Konstruktion —
+Sie sind dann in jeder Hinsicht Verantwortlicher. Das ist rechtlich einfacher,
+verlagert aber auch alle Pflichten zu Ihnen.
+
+Die vollständige Datenschutzdokumentation steht in `PRIVACY.md`, die
+Begründungen aller Architekturentscheidungen in `docs/adr/`.
+
+---
+
+## 8. Ein Widerspruch, der ungelöst ist
+
+Ihre Website nennt 71 Referenzkunden. Darunter sind mindestens elf
+börsennotierte Unternehmen, neun aus der Finanzdienstleistung und rund achtzehn
+mit über 50.000 Beschäftigten — Volkswagen, Daimler, Bosch, Siemens, Deutsche
+Bahn, Lufthansa, Allianz, KfW.
+
+Die Ausschlusskriterien aus Ihrem Abschnitt 8.1 filtern genau diese Firmen
+heraus. Das System sucht also gezielt nicht nach Unternehmen der Art, mit der
+Sie bisher Ihr Geld verdienen.
+
+Das ist keine technische Frage, sondern eine der Zielgruppendefinition. Solange
+sie offen ist, arbeitet das System nach Ihrem geschriebenen Kriterium — und das
+schließt Ihre bisherigen Referenzkunden aus. Die betroffenen Fälle sind im
+Blatt „Aussortiert" sichtbar und lassen sich einzeln freigeben.

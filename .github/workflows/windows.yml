@@ -1,0 +1,60 @@
+name: Plattform-Pruefung
+
+# Warum es diese Pruefung gibt: Das Programm ist bisher ausschliesslich auf
+# macOS gelaufen. Der Auftraggeber betreibt es auf Windows. Ein Fehler, der nur
+# dort auftritt, faellt sonst erst beim Kunden auf.
+#
+# Alle drei Systeme laufen bewusst mit:
+#   windows-latest -- das System des Auftraggebers
+#   macos-latest   -- das Entwicklungssystem. Eine Windows-Reparatur darf es
+#                     nicht kaputtmachen, und genau das beweist nur ein Lauf
+#   ubuntu-latest  -- der Schiedsrichter: ein Test, der ueberall rot wird,
+#                     liegt nicht am Betriebssystem, sondern am Code
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ci/windows-check]
+
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: uv einrichten
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Abhaengigkeiten installieren
+        run: uv sync --all-groups
+
+      - name: Tests
+        run: uv run pytest -v
+
+      # Die drei Stellen, die kein Test abdeckt -- siehe .github/plattform_sonde.py
+      - name: Sonde auf die ungetesteten Stellen
+        run: uv run python .github/plattform_sonde.py
+
+      # Das Startskript wird auf Windows ausgefuehrt, ohne dass hier je ein
+      # Windows-Rechner steht. Ein Syntaxfehler darin faellt sonst erst beim
+      # Betreiber auf -- im ungeeignetsten Moment.
+      - name: Syntax des Startskripts pruefen
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $fehler = $null
+          $null = [System.Management.Automation.Language.Parser]::ParseFile(
+            "scripts/lauf-starten.ps1", [ref]$null, [ref]$fehler)
+          if ($fehler) { $fehler | ForEach-Object { Write-Host $_ }; exit 1 }
+          Write-Host "lauf-starten.ps1: Syntax in Ordnung"
+
+      # Der Ablauf des ersten Tages, echt statt nachgestellt.
+      # Kostet nichts: kein Schluessel gesetzt, nur kostenlose Stufen.
+      - name: Rauchprobe
+        run: uv run python .github/rauchprobe.py

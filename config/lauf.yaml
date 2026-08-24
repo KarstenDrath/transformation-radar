@@ -1,0 +1,216 @@
+# Laufeinstellungen — alles, was sich ohne Codeänderung ändern darf.
+#
+# Neu geschrieben am 16.08.2026. Die vorherige Fassung hatte 386 Zeilen für die
+# 26 Einstellungen unten, weil jede Anhebung ihre Begründung dazuschrieb und
+# keine je entfernt wurde. Sechs verschiedene Kosten für einen Lauf standen
+# gleichzeitig darin (1 · 3,6 · 9 USD; Bremsen 16 · 30 · 45), und viermal die
+# Ankündigung „nach diesem Lauf wieder senken", die kein einziges Mal
+# ausgeführt wurde. Genau daraus entstand am 16.08.2026 eine Fehlrechnung von
+# 151 USD für etwas, das 0,36 USD kostet.
+#
+# ZWEI REGELN FÜR DIESE DATEI:
+#
+# 1. Jede Zahl trägt das Datum ihrer Messung. Wer sie ändert, ändert das Datum.
+# 2. Kein Kommentar kündigt eine spätere Änderung an. Wer einen Wert für einen
+#    Sonderlauf anhebt, senkt ihn im selben Arbeitsgang wieder — eine Absicht im
+#    Kommentar ist keine Senkung, das ist hier viermal belegt.
+#
+# Die Entwicklungsgeschichte steht in der Versionsverwaltung, nicht hier.
+
+# ------------------------------------------------------------- Kosten und Grenzen
+
+# Notbremse je Lauf. Wird sie erreicht, bricht der Lauf geordnet ab, der Grund
+# steht in runs.abbruchgrund und der Bericht weist ihn aus.
+#
+# Das ist eine Reißleine gegen einen Programmfehler, kein Budget.
+# Gemessen am 16.08.2026 (Lauf 103): ein vollständiger Lauf kostet 0,36 USD.
+# Der Abstand von Faktor 44 ist Absicht — eine fehlerhafte Schleife fällt auf,
+# ein normaler Lauf läuft nie hinein.
+max_kosten_usd: 16.0
+
+# Obergrenze für Suchen je einzelnem Modellaufruf. Wirkt vorab statt nachlaufend.
+max_suchen_je_aufruf: 3
+
+# Obergrenze für abgerufene Seiten je Modellaufruf. Der Abruf selbst ist
+# kostenlos, sein Inhalt kostet Token — begrenzt wird der Inhalt.
+max_abrufe_je_aufruf: 8
+
+# Höchstlänge einer abgerufenen Seite in Token. Eine durchschnittliche Webseite
+# liegt bei rund 2.500; was darüber liegt, wird beschnitten.
+max_token_je_seite: 12000
+
+# Höchstlänge eines gespeicherten Fundtextes in Zeichen.
+max_zeichen_je_fund: 30000
+
+# ------------------------------------------------------------- Fehlerverhalten
+
+# Anthropic kann lang laufende Server-Werkzeuge mit `pause_turn` unterbrechen.
+# Die Antwort wird dann fortgesetzt, aber nie unbegrenzt; jede Fortsetzung
+# durchläuft die Kostenbremse erneut.
+max_pause_turn_fortsetzungen: 2
+
+# Das Anthropic-SDK wiederholt nur Verbindungs-, Rate-Limit- und 5xx-Fehler.
+# 4xx-Requestfehler werden nicht blind wiederholt.
+anbieter_max_retries: 2
+
+# Meldet Anthropic eine konkrete unzugängliche Domain, darf derselbe Auftrag
+# genau einmal ohne diese Domain neu gesendet werden. Kein allgemeiner Retry.
+max_korrigierte_domain_retries: 1
+
+# Drei aufeinanderfolgende KI-Einzelfehler deuten auf einen Anbieterfehler.
+# Bis dahin bleiben andere Funde unabhängig bearbeitbar.
+max_folgefehler_ki: 3
+
+# Eine als unzugänglich gemeldete Domain pausiert eine Woche und wird danach
+# einmal neu geprüft, sofern sie in domains.yaml aktiv bleibt.
+quarantaene_stunden: 168
+
+# ------------------------------------------------------------------- Quellen
+
+# Wie weit zurück gesammelt wird. Gefiltert wird im Programm anhand des
+# Seitenalters, weil die Websuche keinen Zeitraum-Parameter kennt.
+#
+# 14 Tage ist der Wochenbetrieb mit einer Woche Reserve. Wer diese Zahl für
+# einen Nachlauf erhöht, sammelt entsprechend mehr ein: Am 15.08.2026 stand sie
+# auf 67 und hatte 2613 unbewertete Meldungen aus zwei Monaten angehäuft.
+max_alter_tage: 14
+
+# Standort für die Websuche — beeinflusst, welche Treffer sie bevorzugt.
+suchstandort:
+  land: 'DE'
+  region: 'Hessen'
+  zeitzone: 'Europe/Berlin'
+
+# KI-gestützte Websuche im Sammelschritt. Abgeschaltet: Sie kostete 3,90 USD je
+# Lauf und lieferte 3 Funde ohne ein einziges Zielsignal, während der kostenlose
+# Direktabruf dieselben Quellen vollständig und wiederholbar liest.
+websuche:
+  aktiv: false
+
+# ------------------------------------------------------------------- Stufen
+
+# Vorauswahl: ein günstiges Modell sortiert offensichtliches Rauschen aus,
+# bevor die teure Bewertung greift (ADR-0022).
+triage:
+  aktiv: true
+
+# Firmenerkennung vor den harten Regeln, damit jede Ausschlussregel die Firma
+# beurteilt, um die es im Artikel geht (ADR-0020).
+identify:
+  aktiv: true
+
+# Ab welcher Unsicherheit ein Fund an das stärkere Modell weitergereicht wird.
+eskalation_ab_konfidenz: 0.6
+
+# Obergrenze bewerteter Funde je Lauf. 0 heißt: keine Begrenzung, es entscheidet
+# allein die Kostenbremse.
+max_bewertungen_je_lauf: 0
+
+# ---------------------------------------------------------- Ansprechpartner
+#
+# Die einzige Stufe, die absichtlich Personendaten erzeugt. Sie läuft NIE im
+# Zeitplan mit, sondern nur auf ausdrücklichen Abruf (ADR-0007 mit Nachtrag).
+enrich:
+  aktiv: true
+
+  # Wie viele Namen vor einer Übergabe im Voraus geholt werden. 0 schaltet es
+  # ab; dann kommen Namen nur auf Nachfrage.
+  #
+  # Diese Zahl ist eine datenschutzrechtliche Abwägung, keine Bequemlichkeit:
+  # Wer einen Namen speichert, muss die Person nach Art. 14 DSGVO binnen eines
+  # Monats informieren — oder beim ersten Kontakt, je nachdem was zuerst kommt.
+  # Zehn Namen für zehn geplante Anrufe ist etwas anderes als hundert Namen für
+  # zehn Anrufe. Eine feste Obergrenze für den Gesamtbestand gibt es seit dem
+  # 16.08.2026 nicht mehr (Entscheidung des Verantwortlichen, PRIVACY.md);
+  # begrenzend wirkt allein die Aufbewahrungsfrist weiter unten.
+  automatisch_top: 10
+
+# ------------------------------------------------------- Aufbewahrung / Löschen
+#
+# Umsetzung der Speicherbegrenzung nach Art. 5 Abs. 1 lit. e DSGVO. Der
+# vollständige Regelkatalog mit Zweck, Startzeitpunkt und Rechtsgrundlage je
+# Datenart steht in PRIVACY.md, Abschnitt "Löschregeln" — hier stehen nur die
+# Zahlen, damit sie ohne Codeänderung anpassbar sind.
+#
+# Aufbau nach DIN 66398: Jede Frist braucht einen Startzeitpunkt, sonst ist sie
+# keine Löschregel. Der Startzeitpunkt steht jeweils im Schlüsselnamen.
+aufbewahrung:
+  # Artikelvolltexte und alles, was daraus abgeleitet ist: Belegzitate in den
+  # Bewertungen und die erzeugten Gesprächsaufhänger. Sie werden zusammen
+  # gelöscht, weil sie denselben Ursprung und denselben Zweck haben — wer nur
+  # die Artikel entfernt, behält die Namen in den Zitaten.
+  #
+  # Startzeitpunkt: Tag der Erhebung (findings.gefunden_am).
+  #
+  # 180 Tage ist ein VORSCHLAG, keine gesetzliche Frist. Das Gesetz nennt keine;
+  # es verlangt, dass die verantwortliche Stelle sie aus dem Zweck herleitet und
+  # dokumentiert (DIN 66398: "müssen die Regeln durch die verantwortliche Stelle
+  # festgelegt werden"). Herleitung: Der Zweck ist, Unternehmen mit aktuellem
+  # Anlass zu finden. Ein Führungswechsel vom Juni trägt im Dezember keinen
+  # Erstkontakt mehr. Sechs Monate lassen Raum für eine Rückfrage zu einem
+  # älteren Kandidaten und sind kurz genug, um eine echte Grenze zu sein.
+  #
+  # 0 schaltet die Löschung ab. Das ist dann eine bewusste Entscheidung des
+  # Verantwortlichen und erscheint als solche in der Excel.
+  artikeltexte_tage_ab_fund: 180
+
+  # Ansprechpartner. Diese Zahl ist die EINZIGE Quelle der Frist: enrich liest
+  # sie beim Speichern, loeschen wendet sie an. Beim Speichern wird daraus ein
+  # absolutes Datum in der Zeile, das später nicht neu berechnet wird — eine
+  # Erhöhung hier verlängert also nichts rückwirkend.
+  #
+  # 30 Tage, bestätigt am 16.08.2026. Zwischen dem 16.08. früh und diesem Stand
+  # standen hier 7 Tage, weil die damalige Mengengrenze von 25 Namen den
+  # Durchsatz erdrosselte. Die Mengengrenze ist entfallen, der Grund damit auch.
+  # 30 Tage ist zugleich das, was UEBERGABE und PRIVACY dem Kunden zusagen.
+  #
+  # 0 ist hier KEINE Abschaltung wie bei den Artikeltexten, sondern ein Fehler:
+  # enrich.aufbewahrung_tage() bricht ab, statt Namen ohne Frist zu speichern.
+  #
+  # NICHT gelöscht wird die Widerspruchs-Sperrliste (contact_sperren). Sie
+  # enthält die Menschen, die eine Ansprache abgelehnt haben, als Prüfsumme.
+  # Wer sie mitlöscht, macht jeden Widerspruch nach kurzer Zeit wirkungslos.
+  # Zulässig nach Art. 21 Abs. 3 i. V. m. Art. 17 Abs. 3 lit. b DSGVO
+  # (Datenschutzkonferenz, Orientierungshilfe Direktwerbung, Abschnitt 5.1).
+  ansprechpartner_tage_ab_ermittlung: 30
+
+# ------------------------------------------------------------------- Bericht
+
+bericht:
+  # Gesprächsaufhänger je Kandidat erzeugen. Kostet einen Modellaufruf je Fall.
+  aufhaenger_erzeugen: true
+
+  # Wie viele Kandidaten in die Excel kommen. 0 heißt: alle, sortiert nach
+  # Priorität (ADR-0023 — die Rangfolge entscheidet, was zuerst gelesen wird,
+  # nicht eine Abschneidung, die den Rest verbirgt).
+  max_kandidaten: 0
+
+  # Für welche Urteile sich ein Gesprächsaufhänger lohnt. Fälle ohne
+  # erkennbaren Menschen-Bezug bekommen keinen — das spart den teuersten
+  # Einzelaufruf dort, wo ohnehin niemand anruft.
+  aufhaenger_fuer_urteile:
+    - 'Passt zum Kriterium'
+    - 'Von Hand freigegeben'
+    - 'Unklar - bitte selbst ansehen'
+    - 'Anlass, Kulturbeleg fehlt'
+
+# ------------------------------------------------------------------- Betrieb
+
+# Wann ein geplanter Lauf starten soll. 1 = Montag.
+zeitplan:
+  wochentag: 1
+  stunde: 6
+  minute: 30
+
+# Wer Review-Entscheidungen trifft — steht so in der Excel und in der Datenbank.
+# Bei Übernahme des Betriebs hier den eigenen Namen eintragen: Die Angabe
+# erscheint in jeder Entscheidungszeile und sagt aus, wer sie zu verantworten
+# hat. Ein fremder Name an dieser Stelle wäre eine falsche Zuschreibung.
+entschieden_von: 'Karsten Drath'
+
+# Wo der API-Schlüssel liegt. Der Schlüssel selbst gehört NIE in eine Datei im
+# Projektordner: alles hier kann in die Versionsverwaltung geraten, und ein
+# einmal veröffentlichter Schlüssel bleibt dort auffindbar.
+keychain:
+  account: 'betreiber'
+  service: 'anthropic-transformation-scanner'

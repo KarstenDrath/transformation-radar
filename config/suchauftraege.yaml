@@ -1,0 +1,209 @@
+# Suchaufträge — was gesucht wird, fest vorgegeben statt dem Modell überlassen.
+#
+# WICHTIG ZUM VERSTÄNDNIS: Die Websuche hat KEINEN Suchbegriff-Parameter. Das
+# Modell formuliert die Anfrage selbst, aus dem Prompt. Die `beschreibung` unten
+# geht deshalb wörtlich in den Prompt — sie ist die einzige Steuerung, die wir
+# haben. Ohne sie sucht das Programm jede Woche etwas anderes, und nichts wäre
+# vergleichbar.
+#
+# ---------------------------------------------------------------------------
+# DIE UMSTELLUNG VOM 06.08.2026 — bitte vor dem Ändern lesen
+# ---------------------------------------------------------------------------
+#
+# Neun Agenten haben nachgezählt: Nach dem "erkennbaren Willen" zu suchen ergab
+# NULL Treffer in acht Wochen. Der Grund ist strukturell: Firmen, die anfangen
+# an ihrer Kultur zu arbeiten, veröffentlichen das nicht. Wer öffentlich darüber
+# spricht, ist entweder fertig (Auszeichnung) oder verkauft etwas (Berater).
+#
+# Der Kunde hat es in seinem Kriterium selbst richtig formuliert:
+#
+#   "Strukturelle Ereignisse wie ein Führungswechsel, eine Fusion oder eine
+#    Reorganisation werden NUR DANN als Auslöser gewertet, WENN zusätzliche
+#    Hinweise auf diesen Anspruch vorliegen."
+#
+# Das ist ein FILTER, kein Suchbegriff. Wir hatten ihn als Suchbegriff benutzt.
+#
+# Deshalb suchen die Aufträge unten nach dem ANLASS (häufig, öffentlich, weil
+# seine Veröffentlichung betrieblich erzwungen ist). Der WILLE wird danach in
+# `classify` am Text geprüft — mit den fünf Feldern nach Armenakis:
+# Diskrepanz, Angemessenheit, Zutrauen, Rückhalt der Spitze, persönlicher Nutzen.
+# Eine Meldung mit NUR "Diskrepanz" ("wir müssen sparen") ist Restrukturierung
+# und kein Zielsignal.
+#
+# Belege: interne Recherche (nicht Teil dieser Ablage)
+#
+# ---------------------------------------------------------------------------
+# Erwartung, ehrlich: Die Aufträge liefern viele Anlässe und wenige Zielsignale.
+# Das ist beabsichtigt. Der Filter darf streng sein, die Suche muss weit sein —
+# was die Suche nicht findet, kann kein Filter zurückholen.
+# ---------------------------------------------------------------------------
+
+stand: 2026-08-09
+version: 2
+
+auftraege:
+
+  # ------------------------------------------------- Anlass: Führung wechselt
+
+  - id: fuehrungswechsel-extern
+    aktiv: true
+    max_uses: 3
+    signalart: fuehrungswechsel
+    beschreibung: >-
+      Suche Meldungen über Wechsel in der Geschäftsführung oder im Vorstand
+      deutscher Unternehmen, bei denen die Nachfolge von AUSSEN kommt — also
+      jemand von einem anderen Unternehmen geholt wird, keine interne
+      Beförderung. Achte besonders auf Meldungen, in denen der Wechsel mit
+      einer Neuausrichtung, einem Kulturwandel oder einer veränderten
+      Führungsarbeit begründet wird.
+    begruendung: >-
+      Eine Metaanalyse über 13.578 Nachfolgen (Schepker u. a. 2017) zeigt:
+      Außen-Nachfolge hängt POSITIV, Innen-Nachfolge NEGATIV mit strategischem
+      Wandel zusammen. Bisher wurden beide gleich gewertet. Die Unterscheidung
+      ist maschinell möglich und aussagekräftig.
+
+  - id: berufung-people-funktion
+    aktiv: true
+    max_uses: 2
+    signalart: fuehrungswechsel
+    beschreibung: >-
+      Suche Meldungen deutscher Unternehmen über die Berufung einer Person auf
+      eine neu geschaffene Position für Führung, Kultur, Personalentwicklung
+      oder Mitarbeitererleben — etwa Chief People Officer, Leitung Kultur und
+      Transformation, Leitung People and Organisation. Suche nach der Aufgabe
+      und danach, dass die Position NEU geschaffen wurde, nicht nach festen
+      Stellentiteln. Reine Nachbesetzungen einer bestehenden Personalleitung
+      sind nicht gemeint.
+    begruendung: >-
+      Dieses Signal trägt den vom Kernkriterium verlangten Anspruch bereits in
+      sich: Wer eine solche Position neu schafft, hat Führung und
+      Mitarbeitererleben zur Chefsache gemacht — das ist der "erkennbare Wille
+      der Führung" als betrieblicher Beschluss, nicht als Pressefloskel. Fünf
+      der sieben bisherigen Aufträge zielen dagegen auf rein strukturelle
+      Anlässe, die das Kriterium ausdrücklich NICHT allein erfüllen. Das hängt
+      unmittelbar mit den bislang null Zielsignalen zusammen. Nach demselben
+      Muster wie stellen-organisationsentwicklung wird nach Aufgaben statt nach
+      Titeln gesucht, weil exakte Titel bundesweit kaum vorkommen.
+
+  - id: nachfolge-familienunternehmen
+    aktiv: true
+    max_uses: 2
+    signalart: fuehrungswechsel
+    beschreibung: >-
+      Suche Meldungen über Generationswechsel und Nachfolgeregelungen in
+      deutschen Familienunternehmen, besonders wenn die neue Generation eine
+      Veränderung der Führungskultur, der Zusammenarbeit oder der
+      Personalarbeit ankündigt.
+    begruendung: >-
+      Familienunternehmen sind in der Zielgruppe ausdrücklich bevorzugt, und
+      der Generationswechsel ist der klassische Anlass für Kulturarbeit.
+
+  # ------------------------------------------- Anlass: Struktur ändert sich
+
+  - id: fusion-integration
+    aktiv: true
+    max_uses: 3
+    signalart: fusion
+    beschreibung: >-
+      Suche Meldungen über Fusionen und Übernahmen deutscher mittelständischer
+      Unternehmen, bei denen es um die Zusammenführung der Belegschaften geht —
+      etwa gemeinsame Führungsleitlinien, Integrationsworkshops, Zusammenwachsen
+      zweier Unternehmenskulturen.
+    begruendung: >-
+      Der inhaltlich stärkste Fund der Nullzählung war genau ein solcher Fall
+      (Post-Merger-Führungsleitlinien nach Fusion). Er fiel nur durch den
+      Branchenausschluss heraus, nicht durch das Kriterium.
+
+  - id: reorganisation-mit-begleitung
+    aktiv: true
+    max_uses: 3
+    signalart: reorganisation
+    beschreibung: >-
+      Suche Meldungen über Umbau, Neuaufstellung oder Reorganisation deutscher
+      Unternehmen. Nimm auch Meldungen über Stellenabbau auf, ABER nur dann,
+      wenn zusätzlich von Qualifizierung, Weiterbildung, Führungsarbeit oder
+      Begleitung der Belegschaft die Rede ist.
+    begruendung: >-
+      Die Europäische Zentralbank beziffert für europäische
+      Restrukturierungsdaten einen Vorlauf von neun Monaten — der einzige
+      belegte Zeitanker der gesamten Recherche.
+
+  # ------------------------------- Anlass: jemand wird eingestellt oder gesucht
+
+  - id: stellen-organisationsentwicklung
+    aktiv: true
+    max_uses: 3
+    signalart: stellenanzeige
+    beschreibung: >-
+      Suche Stellenausschreibungen deutscher Unternehmen für Rollen in der
+      Organisationsentwicklung, Personalentwicklung, Führungskräfteentwicklung
+      oder Unternehmenskultur. Suche nach den Aufgabenbeschreibungen, nicht nach
+      festen Stellentiteln.
+    begruendung: >-
+      Eine ausgeschriebene Stelle ist BEZAHLTER statt interpretierter Wille —
+      da hat jemand ein Budget bewilligt. Der Kunde nennt Stellenausschreibungen
+      in Abschnitt 7 seiner Spezifikation ausdrücklich als Quelle für Agent 2.
+      WICHTIG: Die exakten Titel "Leiter Organisationsentwicklung" und
+      "Head of People and Culture" existieren bundesweit NULL Mal — deshalb wird
+      hier bewusst nach Aufgaben statt nach Titeln gesucht.
+
+  # ------------------------------------- Anlass: eine Zusage wird verbindlich
+
+  - id: tarif-qualifizierung
+    aktiv: true
+    max_uses: 2
+    signalart: tarifvertrag
+    beschreibung: >-
+      Suche Meldungen von Gewerkschaften und aus der Wirtschaftspresse über
+      Tarifabschlüsse deutscher Unternehmen, in denen Beschäftigungssicherung an
+      Qualifizierung oder Weiterbildung gekoppelt wird — oft "Zukunftstarif-
+      vertrag" oder "Zukunftsvereinbarung" genannt. Der Firmenname muss genannt
+      sein; reine Branchenabschlüsse sind unbrauchbar.
+    begruendung: >-
+      Eine tarifliche Qualifizierungszusage ist einklagbar und damit härter als
+      jede Ankündigung. ACHTUNG, belegte Einschränkung: Das amtliche
+      Tarifregister sperrt Firmentarifverträge "zur Wahrung von
+      Geschäftsgeheimnissen" — auffindbar sind sie nur über Gewerkschafts- und
+      Pressemeldungen, nicht über das Register.
+
+  # ------------------------------- Das direkte Signal — selten, aber wenn, gut
+
+  - id: kulturinitiative-direkt
+    aktiv: true
+    max_uses: 2
+    signalart: direkt
+    beschreibung: >-
+      Suche Meldungen deutscher Unternehmen über Mitarbeiterbefragungen,
+      Führungskräfteprogramme, Leitbildprozesse oder Initiativen zu
+      Zusammenarbeit und Führungskultur. Schließe Meldungen von Beratungen,
+      Trainingsanbietern, Zertifizierern und Akademien über deren EIGENE
+      Angebote aus — gesucht sind Unternehmen, die etwas für sich selbst tun.
+    begruendung: >-
+      Dieser Auftrag sucht das Signal direkt. Die Nullzählung zeigt: Er wird
+      wenig liefern. Er bleibt trotzdem drin, weil ein Treffer hier der
+      wertvollste überhaupt wäre — und weil der Ausschluss der Anbieter-
+      Meldungen (8 von 20 Fehltreffern der Zählung) ihn deutlich verbessert.
+
+  # ------------------------------- Ergänzt am 09.08.2026: das zweite Nachrüst-Signal
+  #
+  # Zweiter der beiden am 09.08.2026 ergänzten Aufträge (der erste,
+  # berufung-people-funktion, steht oben bei den Führungswechseln, weil er
+  # thematisch dorthin gehört und bei einem Kostenabbruch nicht als Erstes
+  # ausfallen soll). Beleg: interne Recherche (nicht Teil dieser Ablage)
+
+  - id: gewinnwarnung-turnaround
+    aktiv: true
+    max_uses: 2
+    signalart: reorganisation
+    beschreibung: >-
+      Suche Meldungen deutscher Unternehmen über Gewinnwarnungen,
+      Ergebniseinbrüche oder verfehlte Jahresziele, bei denen zugleich ein
+      Turnaround-, Sanierungs- oder Zukunftsprogramm angekündigt wird. Die
+      angekündigte Gegenmaßnahme ist Bedingung: Eine reine Zahlenmeldung ohne
+      Programm ist nicht gemeint.
+    begruendung: >-
+      Die Spezifikation nennt die Gewinnwarnung mit Turnaround-Programm in Abschnitt 5.2
+      als Eingangssignal. Die Kopplung an ein angekündigtes Programm ist
+      wesentlich: Ohne Programm ist es eine Kostenmeldung und damit nach dem
+      Kernkriterium ausdrücklich KEIN Zielsignal. Mit Programm entsteht ein
+      Zeitfenster, in dem Führungsarbeit budgetiert wird.

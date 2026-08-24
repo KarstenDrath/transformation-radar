@@ -1,0 +1,182 @@
+# Breite, deterministische Anlass-Erkennung für kostenlose Direktquellen.
+#
+# Diese Liste entscheidet NICHT, ob ein Unternehmen zur Zielgruppe passt oder
+# wirklich Kulturarbeit beauftragen will. Seit ADR-0022 entscheidet sie auch
+# nicht mehr, ob ein Artikel gespeichert wird (siehe `modus` unten) — sie
+# benennt nur noch die Anlassart als Hinweis für die folgenden Stufen.
+# Mehrere Anlassarten ergeben `direkt:mehrdeutig`.
+#
+# Begriffe werden NFKC-normalisiert, ohne Groß-/Kleinschreibung und mit
+# Unicode-Wortgrenzen gesucht. Flexionen und Komposita müssen daher explizit
+# eingetragen werden. Ausschlüsse sollen nur starke Ratgeber-/Verkaufssignale
+# enthalten; allgemeine Wörter wie "Beratung" wären für High Recall zu eng.
+
+version: 2
+stand: 2026-08-09
+
+# Seit ADR-0022 entscheidet diese Liste nicht mehr, welcher Artikel gespeichert
+# wird. Sie beschreibt ihn nur noch.
+#
+#   merkmal      Jeder Artikel wird gespeichert. Die Liste liefert die
+#                Anlassart als Hinweis; die Triage-Stufe (Haiku) urteilt danach
+#                sichtbar in `assessments`. STANDARD.
+#   tuersteher   Verhalten vor ADR-0022: Wer nicht auf der Liste steht, wird
+#                nicht gespeichert. Das ist der Rückfallweg, falls sich die
+#                Triage im Betrieb als schlechter erweist.
+#
+# Warum umgestellt wurde, in einer Zeile: Die Liste behielt 19 von 431 Artikeln
+# und warf dabei 26 echte Fälle weg, weil sie das Substantiv "Übernahme" kennt
+# und nicht das Verb "übernimmt" — und weil ein verworfener Artikel keine Spur
+# hinterließ, konnte das niemand prüfen. Gemessen am 09.08.2026 mit
+# scripts/messe_quellenausbeute.py.
+modus: merkmal
+
+anlassarten:
+  fuehrungswechsel:
+    begriffsfamilien:
+      wechsel:
+        - fuehrungswechsel
+        - geschaeftsfuehrerwechsel
+        - geschaeftsfuehrungswechsel
+        - vorstandswechsel
+        - ceo wechsel
+        - neuer geschaeftsfuehrer
+        - neue geschaeftsfuehrerin
+        - neuer vorstand
+        - neue vorstaendin
+        - uebernimmt die geschaeftsfuehrung
+        - uebernimmt den vorsitz
+      nachfolge:
+        - unternehmensnachfolge
+        - nachfolgeregelung
+        - generationswechsel
+        - externe nachfolge
+
+  fusion:
+    begriffsfamilien:
+      transaktion:
+        - fusion
+        - fusionieren
+        - uebernahme
+        - akquisition
+        - merger
+        - post merger
+        - unternehmenszusammenschluss
+      integration:
+        - integrationsprozess
+        - integrationsprogramm
+        - zusammenfuehrung der belegschaften
+        - zusammenwachsen der unternehmen
+
+  reorganisation:
+    begriffsfamilien:
+      struktur:
+        - reorganisation
+        - reorganisiert
+        - neuaufstellung
+        - restrukturierung
+        - konzernumbau
+        - organisationsumbau
+        - organisationsstruktur wird
+      personal:
+        - stellenabbau
+        - personalabbau
+        - beschaeftigungsabbau
+        - sozialplan
+        - standortschliessung
+
+  stellenanzeige:
+    begriffsfamilien:
+      ausschreibung:
+        - stellenanzeige
+        - stellenausschreibung
+        - stellenangebot
+        - wir suchen
+        - jetzt bewerben
+        - m w d
+      aufgabe:
+        - organisationsentwicklung
+        - personalentwicklung
+        - fuehrungskraefteentwicklung
+        - people and culture
+        - learning and development
+        - change manager
+        - cultural transformation
+
+  tarifvertrag:
+    # Ergänzt am 09.08.2026 um Verbformen. Bis dahin standen hier ausschliesslich
+    # Substantive — derselbe Fehler, der die Wortliste schon einmal teuer gemacht
+    # hat: Sie kannte "Uebernahme" und nicht "uebernimmt". Gemessen: null Funde
+    # trugen je die Anlassart `tarifvertrag`, obwohl Zukunftstarifvertraege in der
+    # Fachpresse laufend gemeldet werden — nur eben als "einigen sich auf" statt
+    # als "Zukunftstarifvertrag".
+    #
+    # Warum das trotzdem kein grosser Hebel ist, ehrlich gesagt: Seit ADR-0022
+    # steht diese Datei auf `modus: merkmal` und entscheidet nicht mehr, ob ein
+    # Artikel gespeichert wird. Ein fehlender Begriff verliert also keinen Fund,
+    # er vergibt nur die falsche Anlassart (`sonstiges` statt `tarifvertrag`).
+    # Der Unterschied im Score betraegt 0.75 gegen 0.80.
+    begriffsfamilien:
+      vereinbarung:
+        - zukunftstarifvertrag
+        - zukunftsvereinbarung
+        - qualifizierungstarifvertrag
+        - tarifabschluss
+        - firmentarifvertrag
+        - haustarifvertrag
+        - standortvereinbarung
+      abschluss_verben:
+        - einigen sich auf
+        - einigung erzielt
+        - tarifvertrag abgeschlossen
+        - tarifvertrag unterzeichnet
+        - vereinbarung unterzeichnet
+        - haben unterzeichnet
+        - tarifeinigung
+      sicherung:
+        - beschaeftigungssicherung
+        - beschaeftigungssicherungsvertrag
+        - transformationsvereinbarung
+        - transformationspartnerschaft
+        - qualifizierungsoffensive
+        - qualifizierungsvereinbarung
+
+  direkt:
+    begriffsfamilien:
+      diagnose:
+        - mitarbeiterbefragung
+        - engagement befragung
+        - kulturdiagnose
+      fuehrung:
+        - fuehrungskraefteprogramm
+        - fuehrungsleitlinien
+        - fuehrungskultur entwickeln
+        - leadership programm
+      kultur:
+        - leitbildprozess
+        - kulturinitiative
+        - kulturentwicklungsprogramm
+        - transformationsprogramm
+        - neue unternehmenskultur
+
+ausschlussindikatoren:
+  ratgeber:
+    - ratgeber
+    - so gelingt
+    - tipps fuer
+    - was sie wissen muessen
+    - checkliste zum download
+    - unser whitepaper
+    - kostenloses whitepaper
+  anbieter:
+    - unsere beratung
+    - unser coaching
+    - unser seminar
+    - unsere seminare
+    - unsere trainings
+    - unser leistungsangebot
+    - wir unterstuetzen sie
+    - jetzt beratung buchen
+    - jetzt erstgespraech buchen
+    - kostenloses erstgespraech
+    - zum coachingangebot

@@ -1,0 +1,241 @@
+# Boersennotierte deutsche Unternehmen — harter Ausschlussgrund (ADR-0016,
+# CLAUDE.md "Zielgruppen-Filter").
+#
+# WICHTIG, laut Auftrag zu diesem Bauschritt: Der DAX allein reicht nicht,
+# weil er nur eine Teilmenge der deutschen Auswahlindizes ist. Erfasst werden
+# deshalb die vier deutschen Auswahlindizes (DAX, MDAX, SDAX, TecDAX) PLUS
+# bekannte notierte Firmen ausserhalb davon.
+#
+# HERKUNFT UND GRENZEN DIESER LISTE — ehrlich benannt, nicht geraten:
+#
+# - In diesem Bauschritt stand kein Web-Zugriff zur Verfuegung, um die
+#   Indexzusammensetzung gegen eine Primaerquelle zu pruefen. Die Liste
+#   stammt aus Trainingswissen (Wissensstand bis Anfang 2026) und ist NICHT
+#   extern gegengeprueft. Vor Produktivbetrieb gegen die offizielle
+#   Indexzusammensetzung abgleichen: https://www.boerse-frankfurt.de/indizes
+#   (Deutsche Boerse veroeffentlicht die aktuelle Zusammensetzung frei und
+#   ueberprueft sie vierteljaehrlich).
+# - DAX (40 Werte): hoher Bekanntheitsgrad, seit Jahren stabile Namen,
+#   deshalb mit der groessten Zuversicht eingetragen.
+# - MDAX/SDAX/TecDAX: ABSICHTLICH UNVOLLSTAENDIG. Diese drei Indizes haben
+#   deutlich mehr Fluktuation als der DAX (vierteljaehrliche Ueberpruefung,
+#   viele Ab- und Aufstiege). Aus dem Gedaechtnis eine vollstaendige,
+#   aktuelle Liste von rund 150 Firmen zu behaupten waere Raten statt
+#   Nachschlagen — genau das, was diese Stufe vermeiden soll (Abbruch-
+#   Klausel des Bauschritts: kleiner anfangen statt raten). Eingetragen ist
+#   eine bekannte, stabile Auswahl je Index, keine vollstaendige Liste.
+# - "Bekannte notierte Firmen ausserhalb der Indizes": ebenfalls Auswahl,
+#   nicht vollstaendig.
+# - Drei sonst naheliegende Namen fehlen ABSICHTLICH: Qiagen (rechtlich eine
+#   niederlaendische N.V., Sitz-Frage nicht abschliessend geklaert) und
+#   Grand City Properties (luxemburgische S.A.) — beide bei der naechsten
+#   Pflege manuell pruefen statt hier zu raten. Aareal Bank steht bewusst
+#   NICHT hier: 2022 durch ein Konsortium (Advent International, Centerbridge
+#   Partners) von der Boerse genommen — sie steht stattdessen als Beleg in
+#   config/pe_gesellschaften.yaml.
+# - Ein falscher Eintrag hier ist reversibel: ADR-0016 Konsequenzen sieht
+#   ausdruecklich vor, dass kein Ausschluss etwas loescht — der Fall bleibt
+#   im Bericht sichtbar und ist ueber die Review-Warteschlange freigebbar
+#   (ADR-0013). Das mindert, aber ersetzt nicht die Pflicht zur Pflege.
+#
+# ABGLEICH: ueber den NORMALISIERTEN Namen (scanner.rules.normalisiere_firmenname
+# -- kleingeschrieben, Rechtsformzusatz entfernt). Exakte Gleichheit, kein
+# Teilstring-Match: "Siemens" darf nicht "Siemens Energy" mittreffen, deshalb
+# stehen beide als eigene Eintraege.
+#
+# Pflegehinweis: mindestens halbjaehrlich gegen die offizielle Quelle
+# abgleichen, siehe Sicherheits-/Architektur-Regel "Permission-Audit".
+#
+# Stand: 2026-08-06
+
+version: 1
+stand: "2026-08-12"
+
+# ABGESCHALTET AM 12.08.2026 auf Entscheidung des Auftraggebers.
+#
+# Boersennotierung ist KEIN Ausschlussgrund mehr. Grund: Abschnitt 8.1 der
+# Spezifikation schliesst boersennotierte Unternehmen aus, die eigene
+# Referenzliste von Leadership Choices nennt aber 71 Kunden, darunter
+# Volkswagen, Daimler, Bosch, Siemens, Deutsche Bahn, Lufthansa, Allianz und
+# die KfW. Der Filter schloss damit genau die Art von Unternehmen aus, die
+# den bisherigen Referenzkundenstamm ausmacht.
+#
+# Ausloeser war ein konkreter Fall: Uzin Utz SE aus Ulm, familiengefuehrte
+# Bauchemie. Die Vorstaende beschreiben im Interview, dass die
+# Unternehmenswerte gemeinsam mit ueber tausend Mitarbeitenden entwickelt
+# wurden — inhaltlich der staerkste Fund des Projekts, und er fiel allein
+# wegen der Boersennotierung heraus.
+#
+# Die LISTE BLEIBT ABSICHTLICH STEHEN. Sie wird weiter gepflegt, weil die
+# Eigentuemerstruktur eines der sechs Fit-Kriterien aus Abschnitt 8.2 ist:
+# Boersennotierung darf die Rangfolge beeinflussen, nur nicht mehr
+# ausschliessen. Umkehrbar durch ein einziges Wort hier.
+#
+# Der Schalter steht bewusst IN DIESER DATEI und nicht in lauf.yaml: Die
+# Regelversion (scanner/rules.regelversion) hasht genau die drei
+# Ausschlusslisten. Nur so wirkt die Aenderung rueckwirkend auf die 24 bereits
+# ausgeschlossenen Faelle. Ein Schalter in lauf.yaml waere stumm
+# wirkungslos geblieben — derselbe Fehler wie bei O2 Telefonica am 11.08.
+aktiv: false
+quelle: >-
+  Zusammengestellt aus Trainingswissen, NICHT extern gegengeprueft (kein
+  Web-Zugriff in diesem Bauschritt verfuegbar). Primaerquelle fuer die
+  naechste Pflege: https://www.boerse-frankfurt.de/indizes
+
+unternehmen:
+  # ------------------------------------------------------------------- DAX
+  - { name: Adidas, index: DAX }
+  - { name: Airbus, index: DAX }
+  - { name: Allianz, index: DAX }
+  - { name: BASF, index: DAX }
+  - { name: Bayer, index: DAX }
+  - { name: Beiersdorf, index: DAX }
+  - { name: BMW, index: DAX }
+  - { name: Brenntag, index: DAX }
+  - { name: Commerzbank, index: DAX }
+  - { name: Continental, index: DAX }
+  - { name: Covestro, index: DAX }
+  - { name: Daimler Truck Holding, index: DAX }
+  - { name: Deutsche Bank, index: DAX }
+  - { name: Deutsche Börse, index: DAX }
+  - { name: Deutsche Post, index: DAX }
+  - { name: Deutsche Telekom, index: DAX }
+  - { name: E.ON, index: DAX }
+  - { name: Fresenius, index: DAX }
+  - { name: Fresenius Medical Care, index: DAX }
+  - { name: Hannover Rück, index: DAX }
+  - { name: Heidelberg Materials, index: DAX }
+  - { name: Henkel, index: DAX }
+  - { name: Infineon Technologies, index: DAX }
+  - { name: Mercedes-Benz Group, index: DAX }
+  - { name: Merck, index: DAX }
+  - { name: MTU Aero Engines, index: DAX }
+  - { name: Munich Re, index: DAX }
+  - { name: Münchener Rückversicherungs-Gesellschaft, index: DAX }
+  - { name: Porsche, index: DAX }
+  - { name: Porsche Automobil Holding, index: DAX }
+  - { name: Rheinmetall, index: DAX }
+  - { name: RWE, index: DAX }
+  - { name: SAP, index: DAX }
+  - { name: Sartorius, index: DAX }
+  - { name: Siemens, index: DAX }
+  - { name: Siemens Energy, index: DAX }
+  - { name: Siemens Healthineers, index: DAX }
+  - { name: Symrise, index: DAX }
+  - { name: Volkswagen, index: DAX }
+  - { name: Vonovia, index: DAX }
+  - { name: Zalando, index: DAX }
+
+  # ------------------------------------------------------ MDAX (Auswahl, unvollständig)
+  - { name: Aurubis, index: MDAX }
+  - { name: CTS Eventim, index: MDAX }
+  - { name: Delivery Hero, index: MDAX }
+  - { name: Evonik Industries, index: MDAX }
+  - { name: Fraport, index: MDAX }
+  - { name: Gerresheimer, index: MDAX }
+  - { name: HelloFresh, index: MDAX }
+  - { name: Hensoldt, index: MDAX }
+  - { name: Jenoptik, index: MDAX }
+  - { name: Kion Group, index: MDAX }
+  - { name: Knorr-Bremse, index: MDAX }
+  - { name: Krones, index: MDAX }
+  - { name: LEG Immobilien, index: MDAX }
+  - { name: Nemetschek, index: MDAX }
+  - { name: Puma, index: MDAX }
+  - { name: Rational, index: MDAX }
+  - { name: Redcare Pharmacy, index: MDAX }
+  - { name: Ströer, index: MDAX }
+  - { name: TeamViewer, index: MDAX }
+  - { name: Wacker Chemie, index: MDAX }
+
+  # ----------------------------------------------------- SDAX (Auswahl, unvollständig)
+  - { name: Deutsche Beteiligungs, index: SDAX }
+  - { name: Deutsche Pfandbriefbank, index: SDAX }
+  - { name: Dürr, index: SDAX }
+  - { name: Encavis, index: SDAX }
+  - { name: Fielmann, index: SDAX }
+  - { name: Hamburger Hafen und Logistik, index: SDAX }
+  - { name: Init Innovation in Traffic Systems, index: SDAX }
+  - { name: K+S, index: SDAX }
+  - { name: Schaeffler, index: SDAX }
+  - { name: SGL Carbon, index: SDAX }
+  - { name: Stabilus, index: SDAX }
+
+  # --------------------------------------------------- TecDAX (Auswahl, unvollständig)
+  - { name: Bechtle, index: TecDAX }
+  - { name: Carl Zeiss Meditec, index: TecDAX }
+  - { name: Cancom, index: TecDAX }
+  - { name: CompuGroup Medical, index: TecDAX }
+  - { name: freenet, index: TecDAX }
+  - { name: Nagarro, index: TecDAX }
+  - { name: PSI Software, index: TecDAX }
+  - { name: Siltronic, index: TecDAX }
+  - { name: Süss MicroTec, index: TecDAX }
+  - { name: United Internet, index: TecDAX }
+
+  # ------------------------------------------------ bekannte notierte Firmen außerhalb der Indizes
+  - { name: thyssenkrupp, index: ausserhalb }
+  - { name: Deutsche Lufthansa, index: ausserhalb }
+  - { name: Uniper, index: ausserhalb }
+  - { name: Talanx, index: ausserhalb }
+  - { name: Bilfinger, index: ausserhalb }
+  - { name: Hugo Boss, index: ausserhalb }
+  - { name: Nordex, index: ausserhalb }
+  - { name: Deutz, index: ausserhalb }
+  - { name: Jungheinrich, index: ausserhalb }
+  - { name: Villeroy & Boch, index: ausserhalb }
+  - { name: Mutares, index: ausserhalb }
+  # ------------------------------------------------ ergänzt 11.08.2026 nach einem Fehlgriff
+  # O2 Telefónica stand am 10.08.2026 auf Platz 6 der Kandidatenliste, obwohl
+  # Börsennotierung nach Abschnitt 8.1 ein Ausschlussgrund ist. Der Fund lief
+  # durch, weil hier schlicht kein Eintrag stand. Ergänzt sind deshalb nicht nur
+  # Telefónica, sondern auch weitere in deutscher Wirtschaftspresse häufige
+  # notierte Namen sowie die geläufigen Marken- und Kurzformen — die Prüfung
+  # vergleicht Namen, und ein Artikel schreibt „O2 Telefónica", nicht
+  # „Telefónica Deutschland Holding AG".
+  #
+  # GRENZE DIESER LISTE, offen benannt: Sie kann nie vollständig sein. Eine
+  # notierte Gesellschaft, die hier fehlt, wird nicht erkannt. Das Modell liefert
+  # zusätzlich `firma_eigentuemer: boersennotiert` als zweiten Weg, aber auch der
+  # greift nur, wenn der Artikel es hergibt. Wer die Lücke schließen will,
+  # braucht eine amtliche Quelle — FIRDS bei der ESMA wäre der Kandidat.
+  - { name: Telefónica, index: ausserhalb }
+  - { name: Telefonica Deutschland, index: ausserhalb }
+  - { name: O2 Telefónica, index: ausserhalb }
+  - { name: Freenet, index: ausserhalb }
+  - { name: United Internet, index: ausserhalb }
+  - { name: Ströer, index: ausserhalb }
+  - { name: ProSiebenSat.1, index: ausserhalb }
+  - { name: Axel Springer, index: ausserhalb }
+  - { name: Metro, index: ausserhalb }
+  - { name: Ceconomy, index: ausserhalb }
+  - { name: Douglas, index: ausserhalb }
+  - { name: Gerry Weber, index: ausserhalb }
+  - { name: Salzgitter, index: ausserhalb }
+  - { name: Klöckner, index: ausserhalb }
+  - { name: Aurubis, index: ausserhalb }
+  - { name: Wacker Chemie, index: ausserhalb }
+  - { name: Lanxess, index: ausserhalb }
+  - { name: Evonik, index: ausserhalb }
+  - { name: Krones, index: ausserhalb }
+  - { name: Dürr, index: ausserhalb }
+  - { name: Kion, index: ausserhalb }
+  - { name: Stabilus, index: ausserhalb }
+  - { name: Norma Group, index: ausserhalb }
+  - { name: Leoni, index: ausserhalb }
+  - { name: Elring Klinger, index: ausserhalb }
+  - { name: SAF-Holland, index: ausserhalb }
+  - { name: Hella, index: ausserhalb }
+  - { name: Vitesco, index: ausserhalb }
+  - { name: Aareal Bank, index: ausserhalb }
+  - { name: Hypoport, index: ausserhalb }
+  - { name: Grenke, index: ausserhalb }
+  - { name: Wüstenrot, index: ausserhalb }
+  # Ergänzt am 12.08.2026 bei der Bewertung von Hand: Uzin Utz SE ist ein
+  # familiengeführtes Bauchemie-Unternehmen aus Ulm — und im Prime Standard
+  # notiert (ISIN DE0007551509, Marktkapitalisierung 318 Mio. EUR, Dividende
+  # 2026). Inhaltlich der bisher stärkste Fund des Projekts: fünf von fünf
+  # Merkmalen einer Veränderungsbotschaft, Werte gemeinsam mit über tausend
+  # Mitarbeitenden entwickelt. Nach Abschnitt 8.1 trotzdem ausgeschlossen.
+  # Ein Grenzfall, der eine Entscheidung des Auftraggebers verlangt.
+  - { name: Uzin Utz, index: ausserhalb }

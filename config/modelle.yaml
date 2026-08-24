@@ -1,0 +1,174 @@
+# Modellwahl und Preise — die einzige Stelle im Projekt, an der volle Modellkennungen stehen.
+#
+# Im Programmcode und in jeder Doku wird nur von "Sonnet", "Opus" und "Haiku"
+# gesprochen. Volle Kennungen veralten mit jedem Release und machen den Text
+# still falsch (Vorgabe: Modell-Versions-Agnostik).
+#
+# Stand der Preise: 2026-08-06, geprüft gegen die offizielle Preisdokumentation.
+#
+# WICHTIG — bewusst konservativ gerechnet:
+# Sonnet läuft einführungsweise auf 2,00 / 10,00 USD je Million statt 3,00 / 15,00.
+# Diese Einführungspreise enden am 31.08.2026. Hier stehen trotzdem die REGULÄREN
+# Preise. Grund: Das Programm überschätzt die Kosten dann leicht, und die
+# Notbremse greift eher zu früh als zu spät. Die umgekehrte Richtung wäre
+# gefährlich — am 01.09.2026 würde sonst still zu niedrig gerechnet.
+
+stand: 2026-08-06
+waehrung: USD
+
+# Preise je Million Token. cache_read und cache_write sind Faktoren auf den
+# Eingabepreis, keine eigenen Beträge (Lesen aus dem Zwischenspeicher kostet
+# etwa ein Zehntel, Schreiben etwa das 1,25-fache).
+cache_read_faktor: 0.1
+cache_write_faktor: 1.25
+
+# Serverseitige Websuche: 10 USD je 1.000 Suchen, unabhängig von der Zahl der
+# Ergebnisse. Fehlgeschlagene Suchen werden nicht berechnet.
+# Das Abrufen des Volltextes (web_fetch) kostet nichts extra, nur Token.
+websuche_usd_je_suche: 0.01
+
+# Werkzeug-Kennungen. Stehen hier und nicht im Code, weil sie aus demselben
+# Grund veralten wie Modellkennungen.
+#
+# Warum beide Werkzeuge gebraucht werden: Ein Suchergebnis liefert nur Adresse,
+# Titel, Alter und einen VERSCHLÜSSELTEN Inhalt, den wir nicht lesen können.
+# Den Volltext, den die Belegzitat-Prüfung braucht, liefert erst der Abruf.
+# Der Abruf darf nur Adressen holen, die schon im Gespräch stehen — Suchtreffer
+# zählen ausdrücklich dazu.
+werkzeuge:
+  websuche: web_search_20260318
+  abruf: web_fetch_20260318
+
+# "effort" steuert, wie gründlich das Modell nachdenkt, und damit Kosten und
+# Qualität. Erlaubt: low, medium, high, xhigh, max.
+# Bei Sonnet 5 zählt adaptives Denken in max_tokens hinein. Die Limits müssen
+# deshalb über der sichtbaren Antwortlänge liegen; Quelle, Stand 06.08.2026:
+# https://platform.claude.com/docs/en/about-claude/models/whats-new-sonnet-5
+rollen:
+
+  triage:
+    beschreibung: >-
+      Die sichtbare Vorauswahl (ADR-0022). Eine einzige Frage: Ist das eine
+      Meldung über eine Organisation mit einem Ereignis, oder ist es Rauschen?
+      Kein Zielgruppen-Urteil, keine Firmenbestimmung, kein Werkzeugzugriff.
+      Ersetzt die starre Stichwortliste, die 19 von 431 Artikeln behielt und
+      dabei 26 echte Fälle wegwarf. Kostenrechnung, die diese Stufe überhaupt
+      erst möglich macht: rund 400 Eingabe- und 60 Ausgabe-Token je Artikel,
+      also rund 0,30 USD für alle 431 Artikel eines Laufs — gegenüber 17 USD,
+      wenn dieselbe Menge direkt auf Sonnet bewertet würde.
+      ACHTUNG: Wie identify bewusst OHNE "effort". Haiku nimmt den Parameter
+      nicht an und antwortet mit HTTP 400. Das Weglassen ist die Konfiguration,
+      kein Versehen.
+    modell: claude-haiku-4-5
+    max_tokens: 600
+    preis_eingabe: 1.00
+    preis_ausgabe: 5.00
+
+  identify:
+    beschreibung: >-
+      Bestimmt vor allen Ausschlussregeln, über welches Unternehmen eine Meldung
+      handelt (ADR-0020). Eine einzige, eng umrissene Frage ohne Werturteil —
+      deshalb das kleinste Modell. Kein Werkzeugzugriff, kein Websuche.
+      ACHTUNG: Diese Rolle hat bewusst KEIN "effort". Haiku nimmt den Parameter
+      nicht an und antwortet mit HTTP 400. Der Aufrufer in scanner/claude.py
+      setzt output_config.effort nur, wenn der Schlüssel hier steht — das
+      Weglassen ist die Konfiguration, kein Versehen.
+    modell: claude-haiku-4-5
+    max_tokens: 1000
+    preis_eingabe: 1.00
+    preis_ausgabe: 5.00
+
+  collect:
+    beschreibung: >-
+      Sucht auf der Domain-Liste und holt den Volltext. Werkzeugbedienung,
+      kein Urteil — deshalb niedrige Denk-Tiefe. Haiku scheidet aus: Das
+      Websuch-Werkzeug mit Domain-Einschränkung setzt mindestens die
+      4.6-Generation voraus.
+    modell: claude-sonnet-5
+    effort: low
+    max_tokens: 8000
+    preis_eingabe: 3.00
+    preis_ausgabe: 15.00
+
+  classify:
+    beschreibung: >-
+      Die Kernbewertung gegen das inhaltliche Kriterium. Die gesamte
+      Wertschöpfung des Systems, deshalb hohe Denk-Tiefe. Ob Sonnet hier
+      ausreicht, ist offen und wird in Schritt 6 gemessen, nicht angenommen
+      (ADR-0005 Punkt 3).
+    modell: claude-sonnet-5
+    effort: high
+    # ANGEHOBEN AM 09.08.2026 VON 4000 AUF 8000. Beobachtet, nicht vermutet:
+    # Im Lauf 11 scheiterten die Funde 18 und 20 mit `model_output_invalid`,
+    # obwohl beide mit dem vorherigen, kuerzeren Antwortformat erfolgreich
+    # waren. Ursache: Bei Sonnet zaehlt das Nachdenken in max_tokens hinein
+    # (siehe Kopf dieser Datei). Seit ADR-0021 verlangt das Antwortformat drei
+    # Felder mehr, jedes mit eigener Begruendung — bei inhaltlich verwickelten
+    # Meldungen verbraucht das Denken dann das ganze Budget, die Antwort
+    # enthaelt keinen Textblock mehr, und `json_aus_antwort` in
+    # scanner/claude.py faellt zu Recht hart durch.
+    #
+    # Die Textlaenge allein war NICHT die Ursache: Fund 27 mit 37.939 Zeichen
+    # lief durch, Fund 20 mit 14.561 nicht. Es ist die Denk-Tiefe, die der
+    # Inhalt ausloest.
+    #
+    # Kosten: max_tokens ist eine Obergrenze, keine Bestellung. Es erhoeht die
+    # Vorab-Reserve der Kostenbremse um rund 0,06 USD je Aufruf; abgerechnet
+    # wird nach tatsaechlichem Verbrauch (schaetze_kostenreserve gegen
+    # _schreibe_kosten_fort in scanner/claude.py).
+    max_tokens: 8000
+    preis_eingabe: 3.00
+    preis_ausgabe: 15.00
+
+  escalate:
+    beschreibung: >-
+      Nachbewertung, wenn die Zuversicht der Kernbewertung unter der Schwelle
+      liegt. Beide Bewertungen bleiben stehen, die zweite überschreibt die
+      erste nicht (ADR-0005 Punkt 4).
+    modell: claude-opus-5
+    effort: high
+    # EBENFALLS ANGEHOBEN AM 09.08.2026 (5000 -> 10000), vorsorglich und nicht
+    # wegen eines beobachteten Fehlers: Diese Rolle bekommt genau die Faelle,
+    # bei denen die Kernbewertung unsicher war — also die inhaltlich
+    # schwierigsten —, laeuft auf dem staerkeren Modell und denkt entsprechend
+    # laenger. Genau die Kombination, die bei `classify` oben zum Abbruch
+    # gefuehrt hat. Ein Fehler hier waere besonders teuer, weil der Aufruf
+    # bereits bezahlt ist, wenn die Antwort verworfen wird.
+    max_tokens: 10000
+    preis_eingabe: 5.00
+    preis_ausgabe: 25.00
+
+  enrich:
+    beschreibung: >-
+      Ermittlung eines beruflichen Ansprechpartners. Läuft ausschließlich auf
+      ausdrücklichen Abruf (`scanner ansprechpartner`), nie als Teil von
+      `scanner run` (ADR-0007 mit Nachtrag vom 12.08.2026).
+    # Von Sonnet auf Haiku geändert am 12.08.2026. Die Aufgabe ist reines
+    # Wiedergeben: Name und Funktionsbezeichnung wörtlich aus dem Text, dazu
+    # ein Belegsatz. Es wird nichts abgewogen und nichts beurteilt — genau das
+    # verbietet der Prompt ausdrücklich, weil ein Modellurteil über eine Person
+    # sich dem Profiling nähert. Für wörtliches Wiedergeben braucht es kein
+    # starkes Modell, und die Prüfung dahinter ist ohnehin mechanisch: Der Name
+    # muss wörtlich im gespeicherten Text stehen, sonst wird er verworfen.
+    #
+    # ACHTUNG, wie bei triage und identify: Diese Rolle hat bewusst KEIN
+    # "effort". Haiku nimmt den Parameter nicht an und antwortet mit HTTP 400
+    # ("This model does not support the effort parameter", beobachtet am
+    # 12.08.2026). Der Aufrufer in scanner/claude.py setzt output_config.effort
+    # nur, wenn der Schlüssel hier steht — das Weglassen ist die Konfiguration,
+    # kein Versehen.
+    modell: claude-haiku-4-5
+    max_tokens: 3000
+    preis_eingabe: 1.00
+    preis_ausgabe: 5.00
+
+  aufhaenger:
+    beschreibung: >-
+      Formuliert je Kandidat den Gesprächsaufhänger, der die konkrete
+      öffentliche Ankündigung nennen muss (ADR-0008). Er ist keine
+      Rechtsfreigabe für eine Kontaktaufnahme.
+    modell: claude-sonnet-5
+    effort: medium
+    max_tokens: 1000
+    preis_eingabe: 3.00
+    preis_ausgabe: 15.00

@@ -1,0 +1,1416 @@
+# Kuratierte Quellenliste für die Websuche (ADR-0002)
+#
+# Zweck: Diese Domains werden der serverseitigen Claude-Websuche als `allowed_domains`
+# übergeben. Die Suche liest also nur diese Medien, nicht das ganze Netz.
+#
+# Auswahlregel: Aufgenommen wird nur, was inhaltlich zum Kernkriterium passt (Führung,
+# Zusammenarbeit, Mitarbeitererleben, Kulturwandel im deutschen Mittelstand) UND ohne harte
+# Bezahlschranke lesbar ist. Eine Domain hinter einer Bezahlschranke ist wertlos: Die Suche
+# findet die Überschrift, der Bewertungsschritt bekommt keinen Text.
+#
+# Belegstandard: Jede Zeile `zugang` beruht auf einem am 05.08.2026 tatsächlich abgerufenen
+# Artikel (Feld `beleg`), nicht auf einer Annahme. Herleitung, verworfene Kandidaten und
+# offene Punkte: interne Recherche (nicht Teil dieser Ablage)
+#
+# Stand: 2026-08-05 — Startliste, 20 Domains.
+# Startliste. Sie ist zum Ergänzen gedacht: Welche Fachdienste das eigene Team liest,
+# weiß der Auftraggeber besser als eine Recherche — diese Quellen gehören hier nachgetragen.
+#
+# Pflegehinweis: Die Liste veraltet still. Ein Medium kann eine Bezahlschranke einziehen,
+# ohne dass es jemand merkt. Zugang mindestens halbjährlich stichprobenartig nachprüfen.
+#
+# Werte für `zugang`:
+#   frei             = geprüfter Artikel vollständig ohne Anmeldung lesbar
+#   teilweise_frei   = erheblicher Teil frei, einzelne Stücke hinter Abo (Kommentar beachten)
+#   anmeldung_noetig = kommt in dieser Liste nicht vor (wäre für den Scanner wertlos)
+
+version: 2
+stand: 2026-08-10
+
+domains:
+
+  # ---------------------------------------------------------------- Pressemitteilungen
+
+  - id: presseportal.de
+    domain: presseportal.de
+    # ABGESCHALTET am 10.08.2026. Nutzungsbedingungen untersagen die geschäftliche Nutzung. Wörtlich:
+    # "Jegliche über die redaktionelle Nutzung hinaus gehende Verwendung des
+    # Contents, insbesondere für eigene Geschäftszwecke, ist nur mit
+    # schriftlicher Genehmigung der news aktuell GmbH gestattet."
+    # Quelle: https://www.presseportal.de/nutzungsbedingungen, geprüft 09.08.2026.
+    # Die robots.txt gibt frei — sie schlägt den Vertrag nicht (EuGH C-30/14).
+    # Verlust: messbar null. In beiden Datenbanken 0 Funde aus dieser Domain.
+    # Die Seite sieht einen Antragsweg ausdrücklich vor; Anfrage ist offen.
+    aktiv: false
+    modus: web_search
+    saeule: presse
+    zugang_geprueft_am: 2026-08-06
+    name: Presseportal (news aktuell, Tochter der dpa)
+    typ: presseportal
+    zugang: frei
+    beleg: https://www.presseportal.de/pm/6344/593294
+    begruendung: >-
+      Unternehmen veröffentlichen hier ihre eigenen Mitteilungen zu Führungswechseln,
+      Reorganisationen und Programmen im Wortlaut — genau dort steht der von der Führung
+      selbst formulierte Anspruch, den das Kernkriterium verlangt.
+
+  # ------------------------------------------------------------ Wirtschaft / Mittelstand
+
+  - id: manager-magazin.de
+    domain: manager-magazin.de
+    aktiv: false
+    modus: web_search
+    saeule: presse
+    zugang_geprueft_am: 2026-08-06
+    deaktivierungsgrund: Anthropic lehnt die Domain im Server-Tool als nicht zugänglich ab.
+    name: manager magazin
+    typ: wirtschaft
+    zugang: teilweise_frei
+    beleg: https://www.manager-magazin.de/unternehmen/banken/genossenschaftsbanken-bafin-greift-bei-raiffeisenbank-plankstetten-durch-a-587b0c75-6f37-474a-b229-2ac5d22ffc35
+    begruendung: >-
+      Berichtet über Machtverhältnisse, Eigentümerfamilien und Führungswechsel im gehobenen
+      Mittelstand. Kommentar: Kurzmeldungen sind frei (im Beleg-Artikel meldet die Seite
+      selbst "isAccessibleForFree: true"), lange Hintergrundstücke stehen hinter mm+
+      ("isAccessibleForFree: false", geprüft am Block-House-Stück). Der freie Anteil trägt.
+
+  - id: impulse.de
+    domain: impulse.de
+    # ABGESCHALTET am 10.08.2026. Ausdrücklicher Nutzungsvorbehalt nach § 44b Abs. 3 UrhG. Wörtlich:
+    # "Impulse Medien GmbH behält sich eine Nutzung ihrer Inhalte für
+    # kommerzielles Text- und Data-Mining im Sinne von § 44b UrhG
+    # ausdrücklich vor." Quelle: https://www.impulse.de/impressum,
+    # geprüft 10.08.2026. Anders als der Generator-Baustein nennt dieser Satz
+    # die Norm und einen Lizenzweg — er bindet uns.
+    # Verlust: 31 Funde. Lizenz erwerbbar über verlag@impulse.de.
+    aktiv: false
+    modus: wordpress
+    saeule: presse
+    zugang_geprueft_am: 2026-08-06
+    name: impulse (Magazin für Unternehmerinnen und Unternehmer)
+    typ: wirtschaft
+    zugang: teilweise_frei
+    beleg: https://www.impulse.de/management/personalfuehrung/unternehmenskultur-entwickeln/3564243.html
+    begruendung: >-
+      Schwerpunkt Mitarbeiterführung und Unternehmenskultur im inhabergeführten Mittelstand.
+      Kommentar: Der geprüfte Artikel ist vollständig frei; die Seite bewirbt zusätzlich eine
+      kostenpflichtige Mitgliedschaft für einen Teil der Inhalte.
+
+  - id: unternehmeredition.de
+    domain: unternehmeredition.de
+    aktiv: true
+    modus: wordpress
+    saeule: presse
+    zugang_geprueft_am: 2026-08-06
+    name: Unternehmeredition
+    typ: wirtschaft
+    zugang: frei
+    beleg: https://www.unternehmeredition.de/bewahren-statt-neu-beginnen/
+    begruendung: >-
+      Deckt Nachfolge, Generationswechsel und Umbau in Familienunternehmen ab — die
+      strukturellen Auslöser, bei denen das Kernkriterium nach zusätzlichen Führungssignalen
+      sucht.
+
+  - id: brandeins.de
+    domain: brandeins.de
+    # AUFGENOMMEN am 23.08.2026, von Karsten Drath als Wunschquelle benannt.
+    # Das Impressum trägt einen Nutzungsvorbehalt nach § 44b Abs. 3 UrhG,
+    # wörtlich: "Die brand eins Medien AG behält sich eine Nutzung ihrer
+    # Inhalte für kommerzielles Text- und Data-Mining im Sinne von § 44b UrhG
+    # ausdrücklich vor. Für den Erwerb einer entsprechenden Nutzungslizenz
+    # wenden Sie sich bitte an digital@brandeins.de."
+    # Quelle: https://www.brandeins.de/rechtliches/impressum, im Browser
+    # gelesen am 23.08.2026.
+    #
+    # Warum er nach heutigem Stand nicht greift: Er steht ausschließlich in
+    # natürlicher Sprache im Impressum. Das OLG Hamburg hat am 10.12.2025
+    # (5 U 104/24, Kneschke gegen LAION) entschieden, dass ein Vorbehalt nur
+    # wirksam ist, wenn ein automatisiertes System ihn eindeutig erkennen und
+    # technisch umsetzen kann; als taugliche Formen gelten robots.txt,
+    # TDM-Reservation-Protocol und Meta-Tags, nicht Fließtext. Die robots.txt
+    # von brandeins.de sperrt GPTBot, ChatGPT-User und Google-Extended,
+    # NICHT ClaudeBot, Claude-User oder Claude-SearchBot, und trägt keinen
+    # Vorbehalt (selbst abgerufen 23.08.2026).
+    #
+    # RESTRISIKO, bewusst getragen (Entscheidung des Betreibers, 23.08.2026): Die
+    # Revision zum BGH ist zugelassen, die Rechtslage ist nicht endgültig
+    # geklärt. Bei gegenteiliger BGH-Entscheidung ist diese Quelle als erste
+    # abzuschalten. Der Urteilsvolltext lag uns nicht vor, nur Kanzleiberichte
+    # (elbkanzlei 20.01.2026, Norton Rose Fulbright). Lizenz erwerbbar über
+    # digital@brandeins.de.
+    #
+    # Der Modus ist kein Wunsch, sondern Zwang: Cloudflare beantwortet jeden
+    # Skript-Abruf mit HTTP 403 — mit Scanner-Kennung, mit Browser-Kennung und
+    # über WebFetch, dreifach geprüft am 23.08.2026. Feed, WordPress und
+    # Sitemap scheiden damit aus, die Websuche kommt durch (getestet).
+    aktiv: true
+    modus: web_search
+    saeule: presse
+    zugang_geprueft_am: 2026-08-23
+    name: brand eins
+    typ: wirtschaft
+    zugang: frei
+    beleg: https://www.brandeins.de/magazine/brand-eins-wirtschaftsmagazin/2024/die-neue-gruenderzeit/laeuft-doch
+    begruendung: >-
+      Reportagen und Interviews über den Umbau von Familienunternehmen, mit O-Ton der
+      Geschäftsführung — genau der von der Führung selbst formulierte Anspruch, den das
+      Kernkriterium verlangt. Der Beleg-Artikel nennt Carl Zeiss, Körber und Stiebel Eltron
+      namentlich und zitiert ihre Vorstände; er war am 23.08.2026 ohne Abo vollständig
+      lesbar. Einschränkung: Monatsrhythmus, die Ausbeute im 14-Tage-Fenster bleibt gering.
+
+  - id: produktion.de
+    domain: produktion.de
+    aktiv: true
+    modus: web_search
+    saeule: presse
+    zugang_geprueft_am: 2026-08-06
+    name: Produktion (Fachzeitung für die Industrie)
+    typ: wirtschaft
+    zugang: frei
+    beleg: https://www.produktion.de/wirtschaft/500-jobs-fallen-bei-duerr-tochter-bbs-weg/2703708
+    begruendung: >-
+      Meldet Stellenabbau, Werksumbau und Restrukturierung in der Industrie namentlich. Genau
+      hier entscheidet sich die Trennung zwischen reiner Kostenmaßnahme und begleitetem Wandel.
+
+  - id: deutsche-handwerks-zeitung.de
+    domain: deutsche-handwerks-zeitung.de
+    # PAUSIERT am 09.08.2026 bis zur Antwort auf die Erlaubnisanfrage. Die
+    # robots.txt traegt KEINE Bot-Sperre, wohl aber einen Nutzungsvorbehalt nach
+    # § 44b UrhG als Kommentarzeile: "The use of robots or other automated means
+    # ... is strictly prohibited" ohne ausdrueckliche Erlaubnis. Beim Aufnehmen am
+    # 06.08.2026 wurde nur auf den Bot-Namen geprueft, nicht auf den Kommentar.
+    # Anfrage per Mail gestellt; die Quelle sieht Einzelerlaubnis ausdruecklich vor.
+    aktiv: false
+    modus: web_search
+    saeule: presse
+    zugang_geprueft_am: 2026-08-06
+    name: Deutsche Handwerks Zeitung
+    typ: wirtschaft
+    zugang: frei
+    beleg: https://www.deutsche-handwerks-zeitung.de/bfh-urteil-zu-mitarbeiterunterkuenften-was-betriebe-wissen-muessen-380716/
+    begruendung: >-
+      Erreicht die kleineren Betriebe am unteren Rand des Zielkorridors und berichtet
+      regelmäßig über Personalbindung und Betriebsübergaben.
+
+  - id: handwerksblatt.de
+    domain: handwerksblatt.de
+    aktiv: true
+    modus: feed
+    feed_url: https://www.handwerksblatt.de/rss_feed.xml
+    saeule: presse
+    zugang_geprueft_am: 2026-08-06
+    name: Handwerksblatt
+    typ: wirtschaft
+    zugang: frei
+    beleg: https://www.handwerksblatt.de/betriebsfuehrung/online-rechner-fuer-die-neue-heizungsfoerderung-des-zvshk
+    begruendung: >-
+      Eigene Rubrik Betriebsführung mit Themen zu Mitarbeiterführung und Betriebsklima;
+      zweite freie Quelle für den handwerklich geprägten Mittelstand.
+
+  - id: mittelstand-nachrichten.de
+    domain: mittelstand-nachrichten.de
+    aktiv: false
+    modus: wordpress
+    saeule: presse
+    zugang_geprueft_am: 2026-08-06
+    deaktivierungsgrund: Die Unternehmensmeldungs-Rubrik endet im Juli 2025 und ist nicht aktuell.
+    name: Mittelstand-Nachrichten
+    typ: wirtschaft
+    zugang: frei
+    beleg: https://www.mittelstand-nachrichten.de/unternehmensmeldungen/umwelthaus-gewinnt-ihk-immobilienpreis-2025/
+    begruendung: >-
+      Sammelt Unternehmensmeldungen mittelständischer Firmen, die es in die großen
+      Wirtschaftstitel nicht schaffen — breite Abdeckung des Zielsegments.
+
+  # ---------------------------------------------------------- Personal / Führung / Kultur
+
+  - id: haufe.de
+    domain: haufe.de
+    aktiv: true
+    modus: web_search
+    saeule: presse
+    zugang_geprueft_am: 2026-08-06
+    name: Haufe (Portal Personal, Fachbereich HR)
+    typ: personal
+    zugang: frei
+    beleg: https://www.haufe.de/personal/hr-management/fuehrung-als-erfolgsfaktor-in-veraenderungsprozessen_80_423802.html
+    begruendung: >-
+      Größtes frei zugängliches HR-Fachportal im deutschsprachigen Raum, mit Praxisberichten
+      zu Veränderungsprozessen und namentlich genannten Unternehmen.
+
+  - id: personalwirtschaft.de
+    domain: personalwirtschaft.de
+    # PAUSIERT am 09.08.2026 bis zur Antwort auf die Erlaubnisanfrage. Die
+    # robots.txt traegt KEINE Bot-Sperre, wohl aber einen Nutzungsvorbehalt nach
+    # § 44b UrhG als Kommentarzeile: "The use of robots or other automated means
+    # ... is strictly prohibited" ohne ausdrueckliche Erlaubnis. Beim Aufnehmen am
+    # 06.08.2026 wurde nur auf den Bot-Namen geprueft, nicht auf den Kommentar.
+    # Anfrage per Mail gestellt; die Quelle sieht Einzelerlaubnis ausdruecklich vor.
+    aktiv: false
+    modus: wordpress
+    saeule: presse
+    zugang_geprueft_am: 2026-08-06
+    name: Personalwirtschaft
+    typ: personal
+    zugang: frei
+    beleg: https://www.personalwirtschaft.de/fuehrung/change-management/artikel/gute-inspiration-fuer-transformation.html
+    begruendung: >-
+      Eigene Rubrik Change-Management mit Fallberichten aus Unternehmen; dort steht der
+      Kulturwandel-Anteil, den das Kernkriterium verlangt.
+
+  - id: humanresourcesmanager.de
+    domain: humanresourcesmanager.de
+    aktiv: true
+    modus: web_search
+    saeule: presse
+    zugang_geprueft_am: 2026-08-06
+    name: Human Resources Manager
+    typ: personal
+    zugang: frei
+    beleg: https://www.humanresourcesmanager.de/content/wenn-hr-schlechte-nachrichten-ueberbringt/
+    begruendung: >-
+      Richtet sich an Personalverantwortliche großer und mittlerer Unternehmen; berichtet
+      über Führungskräfteentwicklung, Befragungen und Kommunikation im Umbau.
+
+  - id: hrjournal.de
+    domain: hrjournal.de
+    # Am 09.08.2026 kurzzeitig abgeschaltet und noch am selben Tag korrigiert.
+    # Die Abschaltung stuetzte sich auf "User-agent: ClaudeBot / Disallow: /".
+    # Das war zu streng, aus zwei Gruenden:
+    #   1. Diese Quelle laeuft im Modus `wordpress`, wird also von UNSEREM Code
+    #      geholt (User-Agent "transformation-scanner/0.1 (+HDS)", siehe
+    #      scanner/collect.py). Wir sind weder ClaudeBot noch Claude-User.
+    #      Fuer uns gilt `User-agent: *`, und dort steht nur `Disallow: /wp-admin/`.
+    #   2. Es gibt KEINEN Nutzungsvorbehalt nach § 44b Abs. 3 UrhG. Ohne
+    #      Vorbehalt ist die automatisierte Auswertung nach § 44b Abs. 2 UrhG
+    #      gesetzlich erlaubt. Die Sperrliste des Betreibers steht unter der
+    #      Ueberschrift "Verbot fuer AI- und Trainingsbots" und zielt damit
+    #      erkennbar auf Trainings-Sammler, nicht auf Leser.
+    aktiv: true
+    modus: wordpress
+    saeule: presse
+    zugang_geprueft_am: 2026-08-06
+    name: HR Journal
+    typ: personal
+    zugang: frei
+    beleg: https://www.hrjournal.de/empathisches-fuehren-in-der-multitransformation/
+    begruendung: >-
+      Vollständig frei, hohe Taktung, Schwerpunkt Führung in Transformationsphasen und
+      Studienlage zu Engagement.
+
+  - id: changement-magazin.de
+    domain: changement-magazin.de
+    # GEPRÜFT UND ABGELEHNT am 23.08.2026, von Karsten Drath als Wunschquelle
+    # benannt. Zwei voneinander unabhängige Sperren:
+    #
+    #   1. Die robots.txt sperrt unseren Abrufer namentlich:
+    #      "User-agent: ClaudeBot / Disallow: /" (selbst abgerufen 23.08.2026).
+    #   2. Dieselbe Datei trägt einen Nutzungsvorbehalt nach § 44b Abs. 3
+    #      UrhG, wörtlich: "Deutscher Fachverlag GmbH expressly reserves the
+    #      right to use all content available under [changement-magazin.de] for
+    #      commercial text and data mining (§ 44b UrhG). The use of robots or
+    #      other automated means to access [changement-magazin.de] or collect or
+    #      mine data without the express permission of Deutscher Fachverlag
+    #      GmbH is strictly prohibited."
+    #
+    # Anders als bei brandeins.de steht der Vorbehalt hier IN der robots.txt,
+    # also in genau der Form, die das OLG Hamburg (10.12.2025, 5 U 104/24)
+    # als maschinenlesbar bezeichnet. Der Einwand, es sei nur eine
+    # Kommentarzeile, die jeder Parser überliest, wurde geprüft und verworfen:
+    # Die ClaudeBot-Sperre daneben ist eine echte Anweisung, kein Kommentar.
+    #
+    # Weg zur Nutzung: Erlaubnis anfragen bei content-syndication@dfv.de.
+    # Anfrage steht aus (Stand 23.08.2026).
+    #
+    # Inhaltlicher Zweitbefund, unabhängig vom Recht: Fachmagazin für Veränderungsprozesse mit Fallberichten über
+    # abgeschlossene Projekte, nicht mit Anlassmeldungen. Auf der Startseite am
+    # 23.08.2026 die BVG — ein öffentliches Verkehrsunternehmen, das schon am
+    # Zielprofil scheitert.
+    aktiv: false
+    modus: web_search
+    saeule: presse
+    zugang_geprueft_am: 2026-08-23
+    name: changement! (Deutscher Fachverlag)
+    typ: personal
+    zugang: frei
+    beleg: https://changement-magazin.de/
+    begruendung: >-
+      Von Karsten Drath gewünscht, rechtlich gesperrt — siehe Kommentar. Der Eintrag bleibt bewusst stehen, obwohl die Quelle nicht läuft: Er hält die
+      Prüfung fest, damit dieselbe Quelle nicht in einigen Monaten erneut vorgeschlagen und
+      erneut geprüft wird.
+
+  - id: zoe-online.org
+    domain: zoe-online.org
+    # GEPRÜFT UND ABGELEHNT am 23.08.2026, von Karsten Drath als Wunschquelle
+    # benannt. Zwei voneinander unabhängige Sperren:
+    #
+    #   1. Die robots.txt sperrt unseren Abrufer namentlich:
+    #      "User-agent: ClaudeBot / Disallow: /" (selbst abgerufen 23.08.2026).
+    #   2. Dieselbe Datei trägt einen Nutzungsvorbehalt nach § 44b Abs. 3
+    #      UrhG, wörtlich: "Deutscher Fachverlag GmbH expressly reserves the
+    #      right to use all content available under [zoe-online.org] for
+    #      commercial text and data mining (§ 44b UrhG). The use of robots or
+    #      other automated means to access [zoe-online.org] or collect or
+    #      mine data without the express permission of Deutscher Fachverlag
+    #      GmbH is strictly prohibited."
+    #
+    # Anders als bei brandeins.de steht der Vorbehalt hier IN der robots.txt,
+    # also in genau der Form, die das OLG Hamburg (10.12.2025, 5 U 104/24)
+    # als maschinenlesbar bezeichnet. Der Einwand, es sei nur eine
+    # Kommentarzeile, die jeder Parser überliest, wurde geprüft und verworfen:
+    # Die ClaudeBot-Sperre daneben ist eine echte Anweisung, kein Kommentar.
+    #
+    # Weg zur Nutzung: Erlaubnis anfragen bei content-syndication@dfv.de.
+    # Anfrage steht aus (Stand 23.08.2026).
+    #
+    # Inhaltlicher Zweitbefund, unabhängig vom Recht: Wissenschaftliche Fachaufsätze zur Organisationsentwicklung. Auf der
+    # Startseite am 23.08.2026 eine Würdigung der Arbeit von Kathleen M.
+    # Eisenhardt — kein Unternehmen, kein Anlass. Selbst mit Erlaubnis wäre die
+    # Ausbeute für die Lead-Erzeugung voraussichtlich null.
+    aktiv: false
+    modus: web_search
+    saeule: presse
+    zugang_geprueft_am: 2026-08-23
+    name: ZOE — Zeitschrift für Organisationsentwicklung (Deutscher Fachverlag)
+    typ: personal
+    zugang: frei
+    beleg: https://zoe-online.org/
+    begruendung: >-
+      Von Karsten Drath gewünscht, rechtlich gesperrt — siehe Kommentar. Der Eintrag bleibt bewusst stehen, obwohl die Quelle nicht läuft: Er hält die
+      Prüfung fest, damit dieselbe Quelle nicht in einigen Monaten erneut vorgeschlagen und
+      erneut geprüft wird.
+
+  - id: personalintern.de
+    domain: personalintern.de
+    aktiv: true
+    modus: web_search
+    saeule: presse
+    zugang_geprueft_am: 2026-08-06
+    name: PERSONALintern
+    typ: personal
+    zugang: teilweise_frei
+    beleg: https://www.personalintern.de/nachricht/neue-chro-bei-der-all-for-one-group/
+    begruendung: >-
+      Meldet Wechsel auf Personalvorstands- und CHRO-Ebene namentlich — der wichtigste
+      Einzelhinweis auf einen bevorstehenden Kulturwandel. Kommentar: Die Meldungen sind frei,
+      einzelne vertiefende Angebote sind kostenpflichtig.
+
+  - id: dgfp.de
+    domain: dgfp.de
+    aktiv: true
+    modus: web_search
+    saeule: presse
+    zugang_geprueft_am: 2026-08-06
+    name: Deutsche Gesellschaft für Personalführung (DGFP)
+    typ: personal
+    zugang: frei
+    beleg: https://www.dgfp.de/aktuell/in-krisen-gilt-safety-first
+    begruendung: >-
+      Interviews mit Personalvorständen konkreter Unternehmen zu Führung in der Krise und
+      Kulturarbeit — Aussagen der Führung im Wortlaut, direkt am Kernkriterium.
+
+  - id: wirtschaftspsychologie-aktuell.de
+    domain: wirtschaftspsychologie-aktuell.de
+    # ABGESCHALTET am 23.08.2026. Zwei unabhängige Gründe, beide gemessen:
+    #   1. TECHNISCH TOT: Die Domain antwortet gar nicht mehr (ConnectError
+    #      bei Scanner- und bei Browser-Kennung, geprüft mit
+    #      scripts/pruefe_quellenrecht.py am 23.08.2026).
+    #   2. INHALTLICH WERTLOS, bereits am 12.08.2026 vollständig gezählt:
+    #      19 Beiträge, ausschließlich Studienreferate, KEINE EINZIGE
+    #      Firmennennung. Das war schon damals als offene Entscheidung
+    #      vermerkt; der Ausfall entscheidet sie jetzt.
+    aktiv: false
+    modus: wordpress
+    saeule: presse
+    zugang_geprueft_am: 2026-08-06
+    name: Wirtschaftspsychologie aktuell
+    typ: personal
+    zugang: frei
+    beleg: https://wirtschaftspsychologie-aktuell.de/magazin/fuehrung/studie-zeigt-ethische-fuehrung-staerkt-psychologische-sicherheit/
+    begruendung: >-
+      Liefert die Fachsprache zu psychologischer Sicherheit und Engagement, an der die
+      Bewertungsstufe echte Kultursignale von Marketingfloskeln unterscheiden kann.
+      Kommentar: referiert Studien, nennt selten einzelne Unternehmen.
+
+  # ------------------------------------------------------------------ Verbände / Institute
+
+  - id: familienunternehmen.de
+    domain: familienunternehmen.de
+    aktiv: true
+    modus: web_search
+    saeule: presse
+    zugang_geprueft_am: 2026-08-06
+    name: Stiftung Familienunternehmen
+    typ: verband
+    zugang: frei
+    beleg: https://www.familienunternehmen.de/de/news/unternehmenskultur-wird-zum-harten-wettbewerbsvorteil
+    begruendung: >-
+      Untersucht Unternehmenskultur, Fehlerkultur und Zusammenhalt in Familienunternehmen und
+      nennt Studienteilnehmer — trifft die bevorzugte Zielgruppe direkt.
+
+  - id: dihk.de
+    domain: dihk.de
+    aktiv: true
+    modus: web_search
+    saeule: presse
+    zugang_geprueft_am: 2026-08-06
+    name: Deutsche Industrie- und Handelskammer (DIHK)
+    typ: verband
+    zugang: frei
+    beleg: https://www.dihk.de/de/newsroom/energiewende-barometer-2026-184272
+    begruendung: >-
+      Branchenweite Umfragen und Barometer geben den Rahmen, vor dem einzelne
+      Transformationsvorhaben eingeordnet werden; frei samt Datenanhang.
+
+  - id: arbeitgeber.de
+    domain: arbeitgeber.de
+    aktiv: true
+    modus: wordpress
+    saeule: presse
+    zugang_geprueft_am: 2026-08-06
+    name: Bundesvereinigung der Deutschen Arbeitgeberverbände (BDA)
+    typ: verband
+    zugang: frei
+    beleg: https://arbeitgeber.de/bda-arbeitgeberbarometer-juni-2026/
+    begruendung: >-
+      Arbeitgeberbarometer mit Zahlen zu Personalplanung und Beschäftigung; nützlich als
+      Kontext und als Fundstelle für Arbeitgeberaussagen.
+
+  # ------------------------------------------------------------------------- Regional
+
+  - id: wirtschaft-regional.net
+    domain: wirtschaft-regional.net
+    aktiv: true
+    modus: wordpress
+    saeule: presse
+    zugang_geprueft_am: 2026-08-06
+    name: WIR Wirtschaft Regional (Ostwestfalen-Lippe, Münster, Osnabrück)
+    typ: regional
+    zugang: frei
+    beleg: https://www.wirtschaft-regional.net/gruber-logistics-deutschland-paderborn-halbjahr-2026/
+    begruendung: >-
+      Regionalwirtschaft mit ausdrücklicher Ausrichtung auf Entscheider im Mittelstand; deckt
+      Firmen ab, über die überregional niemand schreibt.
+
+  - id: regiomanager.de
+    domain: regiomanager.de
+    aktiv: true
+    modus: wordpress
+    saeule: presse
+    zugang_geprueft_am: 2026-08-06
+    name: Regio Manager (regionale Wirtschaftsmagazine NRW)
+    typ: regional
+    zugang: frei
+    beleg: https://www.regiomanager.de/artikel/zukunft-braucht-einen-plan/
+    begruendung: >-
+      Porträts und Interviews mit Geschäftsführungen aus NRW, häufig zu Nachfolge und
+      Neuausrichtung — Fundstellen für den erkennbaren Willen der Führung.
+
+  # ===========================================================================
+  # ERWEITERUNG 06.08.2026 — 14 Domains aus dem Schwarm, alle mit echtem
+  # Artikelabruf belegt. Herleitung: interne Recherche (nicht Teil dieser Ablage)
+  # ===========================================================================
+
+  # ------------------------------------------------- Pressemitteilungsportale
+  # Die frühere Verwerfung dieser drei beruhte auf einem 403 beim DIREKTEN
+  # Abruf — dem falschen Prüfweg, weil unsere Suche serverseitig läuft.
+
+  - id: pressebox.de
+    domain: pressebox.de
+    # ABGESCHALTET am 10.08.2026. Betreiberin unn UNITED NEWS NETWORK untersagt die systematische
+    # Nutzung. Wörtlich von der Fußzeile des Schwesterportals, wortgleich:
+    # "Systematic data storage as well as the use of even parts of this
+    # database are only permitted with the written consent of unn."
+    # Der Sammelfeed ist per robots.txt zwar erlaubt — der Vertrag geht vor.
+    # Verlust: messbar null, 0 Funde in beiden Datenbanken.
+    aktiv: false
+    modus: web_search
+    saeule: presse
+    zugang_geprueft_am: 2026-08-06
+    name: PresseBox (unn United News Network)
+    typ: presseportal
+    zugang: frei
+    beleg: https://www.pressebox.de/pressemitteilung/tuev-rheinland/
+    begruendung: >-
+      Unternehmens-Pressemitteilungen wie presseportal.de. Direktabruf durch
+      Bot-Schutz gesperrt, die serverseitige Suche liefert nachweislich Inhalt,
+      der nicht in der Überschrift steht.
+
+  - id: openpr.de
+    domain: openpr.de
+    aktiv: true
+    modus: web_search
+    saeule: presse
+    zugang_geprueft_am: 2026-08-06
+    name: openPR
+    typ: presseportal
+    zugang: frei
+    beleg: https://www.openpr.de/news/1319575/
+    begruendung: >-
+      Zweites freies Pressemitteilungsportal. Gleiche Lage wie pressebox.
+
+  - id: lifepr.de
+    domain: lifepr.de
+    # ABGESCHALTET am 10.08.2026. Gleiche Betreiberin und gleicher Vorbehalt wie pressebox.de.
+    # Wörtlich aus der Fußzeile: "Eine systematische Speicherung dieser Daten
+    # sowie die Verwendung auch von Teilen dieses Datenbankwerks sind nur mit
+    # schriftlicher Genehmigung durch die unn | UNITED NEWS NETWORK GmbH
+    # gestattet." Geprüft 09.08.2026. Verlust: messbar null.
+    aktiv: false
+    modus: web_search
+    saeule: presse
+    zugang_geprueft_am: 2026-08-06
+    name: lifePR (unn United News Network)
+    typ: presseportal
+    zugang: teilweise_frei
+    beleg: https://www.lifepr.de/pressemitteilung/motor-
+    begruendung: >-
+      Schwesterportal der PresseBox, gleiches Muster.
+
+  # --------------------------------------- Branchenmedien: schließt die Lücke
+  # bei Industrie, Logistik, Elektronik und Chemie
+
+  - id: verkehrsrundschau.de
+    domain: verkehrsrundschau.de
+    aktiv: true
+    modus: web_search
+    saeule: presse
+    zugang_geprueft_am: 2026-08-06
+    name: VerkehrsRundschau (Springer Fachmedien)
+    typ: wirtschaft
+    zugang: frei
+    beleg: https://www.verkehrsrundschau.de/nachrichten/ausbildung-karriere/
+    begruendung: >-
+      Eigene Rubrik Ausbildung und Karriere. Der Beleg-Artikel ist ein
+      Musterfall: eine Logistikfirma gründet einen Fahrerrat zur
+      Mitarbeiterbindung, statt nur zu rekrutieren.
+
+  - id: logistik-heute.de
+    domain: logistik-heute.de
+    # ABGESCHALTET am 09.08.2026: robots.txt sperrt unseren Abrufer namentlich
+    # ("User-agent: ClaudeBot / Disallow: /"), gepruefter Wortlaut. Das ist ein
+    # maschinenlesbarer Nutzungsvorbehalt nach § 44b Abs. 3 UrhG und bindend.
+    aktiv: false
+    modus: web_search
+    saeule: presse
+    zugang_geprueft_am: 2026-08-06
+    name: LOGISTIK HEUTE (Huss-Verlag)
+    typ: wirtschaft
+    zugang: frei
+    beleg: https://www.logistik-heute.de/news/
+    begruendung: >-
+      Volltext frei, 34 Absätze im Beleg. Zweite Logistikquelle.
+
+  - id: all-electronics.de
+    domain: all-electronics.de
+    aktiv: true
+    modus: web_search
+    saeule: presse
+    zugang_geprueft_am: 2026-08-06
+    name: all-electronics (Hüthig)
+    typ: wirtschaft
+    zugang: frei
+    beleg: https://www.all-electronics.de/elektronik-fertigung/
+    begruendung: >-
+      Fragt bei Übernahmen ausdrücklich, was sich für Mitarbeitende und die
+      strategische Ausrichtung ändert — genau die Zusatzfrage des Kriteriums.
+
+  - id: chemietechnik.de
+    domain: chemietechnik.de
+    aktiv: true
+    modus: web_search
+    saeule: presse
+    zugang_geprueft_am: 2026-08-06
+    name: CHEMIE TECHNIK (Hüthig)
+    typ: wirtschaft
+    zugang: frei
+    beleg: https://www.chemietechnik.de/anlagenbau/
+    begruendung: >-
+      Deckt die Zielbranche Chemie und Pharmazulieferung frei ab.
+
+  # ----------------------------------------------------------- Stellenanzeigen
+
+  - id: arbeitsagentur.de
+    domain: arbeitsagentur.de
+    aktiv: false
+    modus: web_search
+    saeule: stellenanzeigen
+    zugang_geprueft_am: 2026-08-09
+    name: Jobsuche der Bundesagentur für Arbeit
+    typ: stellenanzeigen
+    zugang: vertraglich_untersagt
+    beleg: https://www.arbeitsagentur.de/nutzungsbedingungen
+    begruendung: >-
+      ABGESCHALTET am 09.08.2026. Die Aufnahme am 06.08.2026 stützte sich
+      allein auf die robots.txt ("gibt frei") — die Nutzungsbedingungen wurden
+      dabei nicht gelesen. Sie untersagen genau diese Nutzung. Ziffer 2a
+      Absatz 3, wörtlich: "Robots, Webspider oder ähnliche Technologien
+      einzusetzen sowie bestehende Kommunikations- bzw.
+      Programmierschnittstellen entgegen dem von der BA beabsichtigten Zweck zu
+      verwenden und so Inhalte des Portals oder der Apps zum Zweck der
+      Datensammlung und -auswertung auszulesen".
+      Eine freigebende robots.txt schlägt den Vertrag nicht: robots.txt ist
+      eine Anweisung an Suchmaschinen, keine Nutzungsvereinbarung — für eine
+      Datenbank ohne Schutzrecht sui generis dürfen die Nutzungsbedingungen die
+      Verwendung wirksam beschränken (EuGH C-30/14, Ryanair gegen PR Aviation).
+      Verlust durch die Abschaltung: messbar null. In `assessments` steht kein
+      einziger Fund der Anlassart `stellenanzeige`.
+      FOLGE: Eingangssignal Nummer 2 aus Abschnitt 5.2 (ausgeschriebene
+      Stellen für CEO, CHRO, Head of Culture & Transformation, Head of
+      Transformation) hat damit KEINE erlaubte Quelle mehr. Das ist Frage 1 im
+      Rückfragen-Dokument an den Kunden.
+
+  # -------------------------------------------------- Verbände der Zielbranchen
+
+  - id: bitkom.org
+    domain: bitkom.org
+    aktiv: true
+    modus: feed
+    feed_url: https://www.bitkom.org/Presse/Presseinformation/index.xml
+    saeule: presse
+    zugang_geprueft_am: 2026-08-06
+    name: Bitkom (Digitalwirtschaft)
+    typ: verband
+    zugang: frei
+    beleg: https://www.bitkom.org/Presse/Presseinformation/
+    begruendung: Zielbranche Technologie.
+
+  - id: vci.de
+    domain: vci.de
+    aktiv: true
+    modus: web_search
+    saeule: presse
+    zugang_geprueft_am: 2026-08-06
+    name: Verband der Chemischen Industrie
+    typ: verband
+    zugang: frei
+    beleg: https://www.vci.de/presse/pressemitteilungen/
+    begruendung: Zielbranche Chemie.
+
+  - id: zvei.org
+    domain: zvei.org
+    aktiv: true
+    modus: web_search
+    saeule: presse
+    zugang_geprueft_am: 2026-08-06
+    name: ZVEI (Elektro- und Digitalindustrie)
+    typ: verband
+    zugang: frei
+    beleg: https://www.zvei.org/presse-medien/pressebereich/
+    begruendung: Zielbranche Elektroindustrie.
+
+  - id: vfa.de
+    domain: vfa.de
+    aktiv: true
+    modus: web_search
+    saeule: presse
+    zugang_geprueft_am: 2026-08-06
+    name: Verband forschender Arzneimittelhersteller
+    typ: verband
+    zugang: frei
+    beleg: https://www.vfa.de/de/presse/pressemitteilungen/
+    begruendung: >-
+      Einzige freie Pharmaquelle. Berichtet über Politik, selten über einzelne
+      Hersteller — die Pharmalücke bleibt damit dünn.
+
+  # -------------------------------------------------------------- Regional/HR
+
+  - id: frankfurt-main.ihk.de
+    domain: frankfurt-main.ihk.de
+    # ABGESCHALTET am 23.08.2026. Der Feed ist erreichbar, aber die Rubrik
+    # ist eingeschlafen: nur 2 Einträge, der neueste vom 20.12.2023 — über
+    # zwei Jahre alt (gemessen mit scripts/pruefe_quellenrecht.py am
+    # 23.08.2026). Eine Quelle ohne neue Meldungen kostet Laufzeit und
+    # liefert nichts. Wieder einschalten, sobald dort wieder publiziert wird.
+    aktiv: false
+    modus: feed
+    feed_url: https://www.frankfurt-main.ihk.de/blueprint/servlet/feed/5136108
+    saeule: presse
+    zugang_geprueft_am: 2026-08-06
+    name: IHK Frankfurt am Main
+    typ: regional
+    zugang: frei
+    beleg: https://www.frankfurt-main.ihk.de/presse/pressemeldungen2026/
+    begruendung: >-
+      Der zentrale IHK-Einstieg ist gesperrt, einzelne Kammern sind frei.
+      Weitere Kammern nach demselben Muster ergänzbar.
+
+  - id: hrm.de
+    domain: hrm.de
+    aktiv: true
+    modus: wordpress
+    saeule: presse
+    zugang_geprueft_am: 2026-08-06
+    name: HRM.de (HR-Fachportal)
+    typ: personal
+    zugang: frei
+    beleg: https://www.hrm.de/ai-copilots-wie-ki-personalarbeit-veraendert/
+    begruendung: Weiteres freies HR-Fachportal, Volltext bis zum Schluss lesbar.
+
+
+  # ===========================================================================
+  # ERWEITERUNG 10.08.2026 — 31 Domains aus der Feed-Inventur, jede mit echtem
+  # Abruf gemessen. Herleitung: interne Recherche (nicht Teil dieser Ablage)
+  #
+  # Jede Domain hier hat einen KOSTENLOSEN Abrufweg: entweder die
+  # WordPress-Schnittstelle (`wordpress`) oder einen RSS-/Atom-Feed (`feed`,
+  # seit 10.08.2026 unterstützt). Keine dieser Domains läuft über die bezahlte
+  # Websuche. Damit steigt die erwartete Menge von rund 62 auf rund 304 neue
+  # Artikel je Woche, ohne zusätzliche Kosten.
+  #
+  # RECHTSPRÜFUNG: Alle 69 Quellen mit freiem Abrufweg wurden am 10.08.2026
+  # maschinell auf einen Nutzungsvorbehalt nach § 44b Abs. 3 UrhG geprüft —
+  # Impressum, Nutzungsbedingungen, AGB und Datenschutzseite. 27 fielen dabei
+  # aus und stehen NICHT in dieser Liste.
+  #
+  # Bewusste Auslegung, hier festgehalten statt stillschweigend getroffen: Der
+  # Standard-Baustein aus Impressums-Generatoren ("Downloads und Kopien dieser
+  # Seite sind nur für den privaten, nicht kommerziellen Gebrauch gestattet")
+  # wurde NICHT als Vorbehalt gewertet. Er spricht von Kopien, nennt § 44b
+  # nicht und steht in vier geprüften Impressen buchstabengleich. Ein echter
+  # Vorbehalt sieht anders aus, Beispiel impulse.de: "behält sich eine Nutzung
+  # ihrer Inhalte für kommerzielles Text- und Data-Mining im Sinne von § 44b
+  # UrhG ausdrücklich vor" — diese Domain ist deshalb abgeschaltet.
+  # Das ist eine Einschätzung, keine Rechtsauskunft. Offener Punkt als Frage 3
+  # in .claude/plans/2026-08-09-maschinenquellen.md.
+  # ===========================================================================
+
+
+  - id: allgaeuer-wirtschaftsmagazin.de
+    domain: allgaeuer-wirtschaftsmagazin.de
+    aktiv: true
+    modus: wordpress
+    saeule: presse
+    zugang_geprueft_am: 2026-08-10
+    name: allgaeuer-wirtschaftsmagazin.de
+    typ: regional
+    zugang: frei
+    beleg: https://allgaeuer-wirtschaftsmagazin.de/wp-json/wp/v2/posts
+    begruendung: >-
+      Gemessen am 09.08.2026: 13.9 neue Beiträge je Woche, Textumfang
+      ja (2857 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
+      am 10.08.2026 ohne Nutzungsvorbehalt geprüft.
+
+  - id: business-people-magazin.de
+    domain: business-people-magazin.de
+    aktiv: true
+    modus: wordpress
+    saeule: presse
+    zugang_geprueft_am: 2026-08-10
+    name: business-people-magazin.de
+    typ: wirtschaft
+    zugang: frei
+    beleg: https://www.business-people-magazin.de/wp-json/wp/v2/posts
+    begruendung: >-
+      Gemessen am 09.08.2026: 0.7 neue Beiträge je Woche, Textumfang
+      ja (2595 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
+      am 10.08.2026 ohne Nutzungsvorbehalt geprüft.
+
+  - id: chemieindustrie-online.de
+    domain: chemieindustrie-online.de
+    aktiv: true
+    modus: feed
+    feed_url: https://www.chemieindustrie-online.de/rss.xml
+    saeule: presse
+    zugang_geprueft_am: 2026-08-10
+    name: chemieindustrie-online.de
+    typ: wirtschaft
+    zugang: frei
+    beleg: https://www.chemieindustrie-online.de/rss.xml
+    begruendung: >-
+      Gemessen am 09.08.2026: 2.9 neue Beiträge je Woche, Textumfang
+      ja (6953 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
+      am 10.08.2026 ohne Nutzungsvorbehalt geprüft.
+
+  - id: corporate-health-award.de
+    domain: corporate-health-award.de
+    aktiv: true
+    modus: wordpress
+    saeule: presse
+    zugang_geprueft_am: 2026-08-10
+    name: corporate-health-award.de
+    typ: wirtschaft
+    zugang: frei
+    beleg: https://corporate-health-award.de/wp-json/wp/v2/posts
+    begruendung: >-
+      Gemessen am 09.08.2026: 0.0 neue Beiträge je Woche, Textumfang
+      ja (9319 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
+      am 10.08.2026 ohne Nutzungsvorbehalt geprüft.
+
+  - id: diewirtschaft-koeln.de
+    domain: diewirtschaft-koeln.de
+    aktiv: true
+    modus: wordpress
+    saeule: presse
+    zugang_geprueft_am: 2026-08-10
+    name: diewirtschaft-koeln.de
+    typ: regional
+    zugang: frei
+    beleg: https://www.diewirtschaft-koeln.de/wp-json/wp/v2/posts
+    begruendung: >-
+      Gemessen am 09.08.2026: 5.8 neue Beiträge je Woche, Textumfang
+      ja (4231 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
+      am 10.08.2026 ohne Nutzungsvorbehalt geprüft.
+
+  - id: emslandgmbh.de
+    domain: emslandgmbh.de
+    aktiv: true
+    modus: wordpress
+    saeule: presse
+    zugang_geprueft_am: 2026-08-10
+    name: emslandgmbh.de
+    typ: regional
+    zugang: frei
+    beleg: https://emslandgmbh.de/wp-json/wp/v2/posts
+    begruendung: >-
+      Gemessen am 09.08.2026: 0.5 neue Beiträge je Woche, Textumfang
+      ja (3954 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
+      am 10.08.2026 ohne Nutzungsvorbehalt geprüft.
+
+  - id: familienunternehmen.eu
+    domain: familienunternehmen.eu
+    aktiv: true
+    modus: wordpress
+    saeule: presse
+    zugang_geprueft_am: 2026-08-10
+    name: familienunternehmen.eu
+    typ: wirtschaft
+    zugang: frei
+    beleg: https://familienunternehmen.eu/wp-json/wp/v2/posts
+    begruendung: >-
+      Gemessen am 09.08.2026: 4.9 neue Beiträge je Woche, Textumfang
+      ja (4110 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
+      am 10.08.2026 ohne Nutzungsvorbehalt geprüft.
+
+  - id: hamburger-wirtschaft.de
+    domain: hamburger-wirtschaft.de
+    aktiv: true
+    modus: wordpress
+    saeule: presse
+    zugang_geprueft_am: 2026-08-10
+    name: hamburger-wirtschaft.de
+    typ: regional
+    zugang: frei
+    beleg: https://hamburger-wirtschaft.de/wp-json/wp/v2/posts
+    begruendung: >-
+      Gemessen am 09.08.2026: 8.8 neue Beiträge je Woche, Textumfang
+      Anriss (1076 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
+      am 10.08.2026 ohne Nutzungsvorbehalt geprüft.
+
+  - id: hwk-freiburg.de
+    domain: hwk-freiburg.de
+    aktiv: true
+    modus: feed
+    feed_url: https://www.hwk-freiburg.de/feed/
+    saeule: presse
+    zugang_geprueft_am: 2026-08-10
+    name: hwk-freiburg.de
+    typ: regional
+    zugang: frei
+    beleg: https://www.hwk-freiburg.de/feed/
+    begruendung: >-
+      Gemessen am 09.08.2026: 10.9 neue Beiträge je Woche, Textumfang
+      Anriss (802 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
+      am 10.08.2026 ohne Nutzungsvorbehalt geprüft.
+
+  - id: hwk-osnabrueck.de
+    domain: hwk-osnabrueck.de
+    aktiv: true
+    modus: feed
+    feed_url: https://www.hwk-osnabrueck.de/feed/
+    saeule: presse
+    zugang_geprueft_am: 2026-08-10
+    name: hwk-osnabrueck.de
+    typ: regional
+    zugang: frei
+    beleg: https://www.hwk-osnabrueck.de/feed/
+    begruendung: >-
+      Gemessen am 09.08.2026: 3.7 neue Beiträge je Woche, Textumfang
+      kurz (0 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
+      am 10.08.2026 ohne Nutzungsvorbehalt geprüft.
+
+  - id: ihk-bonn.de
+    domain: ihk-bonn.de
+    aktiv: true
+    modus: feed
+    feed_url: https://www.ihk-bonn.de/index.php?id=883&type=100
+    saeule: presse
+    zugang_geprueft_am: 2026-08-10
+    name: ihk-bonn.de
+    typ: regional
+    zugang: frei
+    beleg: https://www.ihk-bonn.de/index.php?id=883&type=100
+    begruendung: >-
+      Gemessen am 09.08.2026: 0.7 neue Beiträge je Woche, Textumfang
+      ja (2041 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
+      am 10.08.2026 ohne Nutzungsvorbehalt geprüft.
+
+  - id: ihk-nuernberg.de
+    domain: ihk-nuernberg.de
+    aktiv: true
+    modus: feed
+    feed_url: https://www.ihk-nuernberg.de/news.xml
+    saeule: presse
+    zugang_geprueft_am: 2026-08-10
+    name: ihk-nuernberg.de
+    typ: regional
+    zugang: frei
+    beleg: https://www.ihk-nuernberg.de/news.xml
+    begruendung: >-
+      Gemessen am 09.08.2026: 4.6 neue Beiträge je Woche, Textumfang
+      kurz (181 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
+      am 10.08.2026 ohne Nutzungsvorbehalt geprüft.
+
+  - id: ihkmagazin.de
+    domain: ihkmagazin.de
+    aktiv: true
+    modus: wordpress
+    saeule: presse
+    zugang_geprueft_am: 2026-08-10
+    name: ihkmagazin.de
+    typ: regional
+    zugang: frei
+    beleg: https://www.ihkmagazin.de/wp-json/wp/v2/posts
+    begruendung: >-
+      Gemessen am 09.08.2026: 3.1 neue Beiträge je Woche, Textumfang
+      ja (4746 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
+      am 10.08.2026 ohne Nutzungsvorbehalt geprüft.
+
+  - id: it-daily.net
+    domain: it-daily.net
+    aktiv: true
+    modus: wordpress
+    saeule: presse
+    zugang_geprueft_am: 2026-08-10
+    name: it-daily.net
+    typ: wirtschaft
+    zugang: frei
+    beleg: https://www.it-daily.net/wp-json/wp/v2/posts
+    begruendung: >-
+      Gemessen am 09.08.2026: 58.7 neue Beiträge je Woche, Textumfang
+      ja (4640 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
+      am 10.08.2026 ohne Nutzungsvorbehalt geprüft.
+
+  - id: lebensmittelpraxis.de
+    domain: lebensmittelpraxis.de
+    aktiv: true
+    modus: feed
+    feed_url: https://lebensmittelpraxis.de/?format=feed&amp;type=rss
+    saeule: presse
+    zugang_geprueft_am: 2026-08-10
+    name: lebensmittelpraxis.de
+    typ: wirtschaft
+    zugang: frei
+    beleg: https://lebensmittelpraxis.de/?format=feed&amp;type=rss
+    begruendung: >-
+      Gemessen am 09.08.2026: 1.1 neue Beiträge je Woche, Textumfang
+      Anriss (275 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
+      am 10.08.2026 ohne Nutzungsvorbehalt geprüft.
+
+  - id: leipzig.ihk.de
+    domain: leipzig.ihk.de
+    aktiv: true
+    modus: feed
+    feed_url: https://www.leipzig.ihk.de/rss.xml
+    saeule: presse
+    zugang_geprueft_am: 2026-08-10
+    name: leipzig.ihk.de
+    typ: wirtschaft
+    zugang: frei
+    beleg: https://www.leipzig.ihk.de/rss.xml
+    begruendung: >-
+      Gemessen am 09.08.2026: 1.3 neue Beiträge je Woche, Textumfang
+      ja (2585 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
+      am 10.08.2026 ohne Nutzungsvorbehalt geprüft.
+
+  - id: marktundmittelstand.de
+    domain: marktundmittelstand.de
+    aktiv: true
+    modus: feed
+    feed_url: https://www.marktundmittelstand.de/rss.xml
+    saeule: presse
+    zugang_geprueft_am: 2026-08-10
+    name: marktundmittelstand.de
+    typ: wirtschaft
+    zugang: frei
+    beleg: https://www.marktundmittelstand.de/rss.xml
+    begruendung: >-
+      Gemessen am 09.08.2026: 28.8 neue Beiträge je Woche, Textumfang
+      ja (5217 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
+      am 10.08.2026 ohne Nutzungsvorbehalt geprüft.
+
+  - id: mawi-on.de
+    domain: mawi-on.de
+    aktiv: true
+    modus: wordpress
+    saeule: presse
+    zugang_geprueft_am: 2026-08-10
+    name: mawi-on.de
+    typ: regional
+    zugang: frei
+    beleg: https://mawi-on.de/wp-json/wp/v2/posts
+    begruendung: >-
+      Gemessen am 09.08.2026: 6.2 neue Beiträge je Woche, Textumfang
+      ja (7661 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
+      am 10.08.2026 ohne Nutzungsvorbehalt geprüft.
+
+  - id: mittelstand-mittelrhein.de
+    domain: mittelstand-mittelrhein.de
+    aktiv: true
+    modus: wordpress
+    saeule: presse
+    zugang_geprueft_am: 2026-08-10
+    name: mittelstand-mittelrhein.de
+    typ: regional
+    zugang: frei
+    beleg: https://www.mittelstand-mittelrhein.de/wp-json/wp/v2/posts
+    begruendung: >-
+      Gemessen am 09.08.2026: 0.1 neue Beiträge je Woche, Textumfang
+      ja (6262 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
+      am 10.08.2026 ohne Nutzungsvorbehalt geprüft.
+
+  - id: mittelstandinbayern.de
+    domain: mittelstandinbayern.de
+    aktiv: true
+    modus: wordpress
+    saeule: presse
+    zugang_geprueft_am: 2026-08-10
+    name: mittelstandinbayern.de
+    typ: wirtschaft
+    zugang: frei
+    beleg: https://www.mittelstandinbayern.de/wp-json/wp/v2/posts
+    begruendung: >-
+      Gemessen am 09.08.2026: 1.9 neue Beiträge je Woche, Textumfang
+      ja (4426 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
+      am 10.08.2026 ohne Nutzungsvorbehalt geprüft.
+
+  - id: niedersachsenmetall.de
+    domain: niedersachsenmetall.de
+    aktiv: true
+    modus: feed
+    feed_url: https://niedersachsenmetall.de/rss.xml
+    saeule: presse
+    zugang_geprueft_am: 2026-08-10
+    name: niedersachsenmetall.de
+    typ: wirtschaft
+    zugang: frei
+    beleg: https://niedersachsenmetall.de/rss.xml
+    begruendung: >-
+      Gemessen am 09.08.2026: - neue Beiträge je Woche, Textumfang
+      ja (4305 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
+      am 10.08.2026 ohne Nutzungsvorbehalt geprüft.
+
+  - id: silicon.de
+    domain: silicon.de
+    aktiv: true
+    modus: feed
+    feed_url: https://www.silicon.de/feed
+    saeule: presse
+    zugang_geprueft_am: 2026-08-10
+    name: silicon.de
+    typ: wirtschaft
+    zugang: frei
+    beleg: https://www.silicon.de/feed
+    begruendung: >-
+      Gemessen am 09.08.2026: 13.5 neue Beiträge je Woche, Textumfang
+      kurz (0 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
+      am 10.08.2026 ohne Nutzungsvorbehalt geprüft.
+
+  - id: standort-niederrhein.de
+    domain: standort-niederrhein.de
+    aktiv: true
+    modus: wordpress
+    saeule: presse
+    zugang_geprueft_am: 2026-08-10
+    name: standort-niederrhein.de
+    typ: regional
+    zugang: frei
+    beleg: https://standort-niederrhein.de/wp-json/wp/v2/posts
+    begruendung: >-
+      Gemessen am 09.08.2026: 7.8 neue Beiträge je Woche, Textumfang
+      ja (2577 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
+      am 10.08.2026 ohne Nutzungsvorbehalt geprüft.
+
+  - id: top100.de
+    domain: top100.de
+    aktiv: true
+    modus: wordpress
+    saeule: presse
+    zugang_geprueft_am: 2026-08-10
+    name: top100.de
+    typ: wirtschaft
+    zugang: frei
+    beleg: https://www.top100.de/wp-json/wp/v2/posts
+    begruendung: >-
+      Gemessen am 09.08.2026: 0.1 neue Beiträge je Woche, Textumfang
+      kurz (0 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
+      am 10.08.2026 ohne Nutzungsvorbehalt geprüft.
+
+  - id: unternehmerland.com
+    domain: unternehmerland.com
+    aktiv: true
+    modus: wordpress
+    saeule: presse
+    zugang_geprueft_am: 2026-08-10
+    name: unternehmerland.com
+    typ: regional
+    zugang: frei
+    beleg: https://unternehmerland.com/wp-json/wp/v2/posts
+    begruendung: >-
+      Gemessen am 09.08.2026: 3.9 neue Beiträge je Woche, Textumfang
+      ja (3699 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
+      am 10.08.2026 ohne Nutzungsvorbehalt geprüft.
+
+  - id: vc-magazin.de
+    domain: vc-magazin.de
+    aktiv: true
+    modus: wordpress
+    saeule: presse
+    zugang_geprueft_am: 2026-08-10
+    name: vc-magazin.de
+    typ: wirtschaft
+    zugang: frei
+    beleg: https://www.vc-magazin.de/wp-json/wp/v2/posts
+    begruendung: >-
+      Gemessen am 09.08.2026: 16.4 neue Beiträge je Woche, Textumfang
+      ja (5651 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
+      am 10.08.2026 ohne Nutzungsvorbehalt geprüft.
+
+  - id: wfe-erzgebirge.de
+    domain: wfe-erzgebirge.de
+    aktiv: true
+    modus: feed
+    feed_url: https://www.wfe-erzgebirge.de/rss.xml
+    saeule: presse
+    zugang_geprueft_am: 2026-08-10
+    name: wfe-erzgebirge.de
+    typ: regional
+    zugang: frei
+    beleg: https://www.wfe-erzgebirge.de/rss.xml
+    begruendung: >-
+      Gemessen am 09.08.2026: 1.1 neue Beiträge je Woche, Textumfang
+      ja (2866 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
+      am 10.08.2026 ohne Nutzungsvorbehalt geprüft.
+
+  - id: wfg-borken.de
+    domain: wfg-borken.de
+    aktiv: true
+    modus: wordpress
+    saeule: presse
+    zugang_geprueft_am: 2026-08-10
+    name: wfg-borken.de
+    typ: regional
+    zugang: frei
+    beleg: https://wfg-borken.de/wp-json/wp/v2/posts
+    begruendung: >-
+      Gemessen am 09.08.2026: 2.1 neue Beiträge je Woche, Textumfang
+      ja (1719 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
+      am 10.08.2026 ohne Nutzungsvorbehalt geprüft.
+
+  - id: wfg-kreis-soest.de
+    domain: wfg-kreis-soest.de
+    aktiv: true
+    modus: wordpress
+    saeule: presse
+    zugang_geprueft_am: 2026-08-10
+    name: wfg-kreis-soest.de
+    typ: regional
+    zugang: frei
+    beleg: https://www.wfg-kreis-soest.de/wp-json/wp/v2/posts
+    begruendung: >-
+      Gemessen am 09.08.2026: 1.5 neue Beiträge je Woche, Textumfang
+      ja (3468 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
+      am 10.08.2026 ohne Nutzungsvorbehalt geprüft.
+
+  - id: wirtschaft-im-suedwesten.de
+    domain: wirtschaft-im-suedwesten.de
+    aktiv: true
+    modus: wordpress
+    saeule: presse
+    zugang_geprueft_am: 2026-08-10
+    name: wirtschaft-im-suedwesten.de
+    typ: wirtschaft
+    zugang: frei
+    beleg: https://www.wirtschaft-im-suedwesten.de/wp-json/wp/v2/posts
+    begruendung: >-
+      Gemessen am 09.08.2026: 7.7 neue Beiträge je Woche, Textumfang
+      kurz (178 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
+      am 10.08.2026 ohne Nutzungsvorbehalt geprüft.
+
+  - id: wirtschaftsspiegel-thueringen.com
+    domain: wirtschaftsspiegel-thueringen.com
+    aktiv: true
+    modus: wordpress
+    saeule: presse
+    zugang_geprueft_am: 2026-08-10
+    name: wirtschaftsspiegel-thueringen.com
+    typ: regional
+    zugang: frei
+    beleg: https://wirtschaftsspiegel-thueringen.com/wp-json/wp/v2/posts
+    begruendung: >-
+      Gemessen am 09.08.2026: 2.9 neue Beiträge je Woche, Textumfang
+      ja (9780 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
+      am 10.08.2026 ohne Nutzungsvorbehalt geprüft.
+
+# Der Abrufweg steht seit Version 2 direkt am jeweiligen Domain-Eintrag im
+# Feld `modus`. Eine zweite Liste würde still auseinanderlaufen.
+
+  # ------------------------------------------------------------------ Modus `sitemap`
+  #
+  # Der dritte Abrufweg, gebaut am 12.08.2026. Diese Quellen bieten weder Feed
+  # noch offene Schnittstelle — ihre Inhalte sind normale Webseiten, auffindbar
+  # über die Sitemap (die maschinenlesbare Inhaltsangabe einer Website).
+  #
+  # `zweck: verlauf` heisst: Diese Quelle füttert nur die Firmenhistorie für den
+  # Nachfolge-Mechanismus und läuft NICHT durch die teure inhaltliche Bewertung.
+  # Eine Personalien-Meldung trägt keinen Kulturanspruch und soll auch keinen
+  # vorgeben — sie ist der Beleg, DASS gewechselt wurde. Das senkt die Kosten je
+  # Meldung von rund 0,06 auf 0,0035 USD.
+
+  - id: humanresourcesmanager.de-personalien
+    domain: humanresourcesmanager.de
+    # ABGESCHALTET am 12.08.2026, noch am Tag der Aufnahme. Die Rubrik ist
+    # eingestellt: Die neueste Meldung stammt vom 03.07.2023, selbst geprüft an
+    # drei Einzelseiten (HTTP 200, `datePublished` 2023-07-03, 2023-07-03,
+    # 2023-06-30). Die Rubrikseite antwortet nur noch mit einer Weiterleitung.
+    #
+    # Die Recherche hatte "2,8 Meldungen je Woche, 90 in 2026" gemeldet — das
+    # war falsch und wäre ungeprüft in ein Kundengespräch gewandert. Die 2.894
+    # Meldungen im Archiv sind echt, enden aber im Juli 2023 und liegen damit
+    # knapp AUSSERHALB des 36-Monats-Fensters des Nachfolge-Mechanismus. Für
+    # dessen Zweck also wertlos, nicht bloss alt.
+    aktiv: false
+    modus: sitemap
+    zweck: verlauf
+    sitemap_url: https://www.humanresourcesmanager.de/q_personalwechsel-sitemap2.xml
+    pfadmuster: /personalwechsel/
+    saeule: presse
+    typ: personal
+    zugang: frei
+    zugang_geprueft_am: 2026-08-12
+    name: Human Resources Manager, Rubrik Personalwechsel
+    beleg: https://www.humanresourcesmanager.de/personalien/
+    begruendung: >-
+      Eigener Inhaltstyp mit 2.894 Einzelmeldungen seit 2014, je mit Firma, Position und
+      Datum. Der wichtigste Fund für den Nachfolge-Mechanismus: Er macht die Suche nach
+      einer zweiten Personalie rückwirkend möglich, statt 36 Monate zu warten.
+      robots.txt und Impressum am 12.08.2026 geprüft, kein Nutzungsvorbehalt.
+
+  - id: haufe.de-personalien
+    domain: haufe.de
+    # ABGESCHALTET am 12.08.2026: inhaltlich die beste der vier Personalien-
+    # Quellen — die Monatsbeiträge nennen je Wechsel Vorgänger UND Nachfolger,
+    # geprüft mit Einträgen vom 31.07., 30.06. und 01.06.2026 —, aber technisch
+    # nicht erreichbar. Die robots.txt nennt zwei Sitemaps, beide liefern für
+    # unseren Zweck nichts (`siteindex.xml` ohne auswertbare Einträge,
+    # `news_free.xml` leer), und die Themenseite lädt ihre Artikelliste per
+    # JavaScript nach. Wieder aufnehmen, sobald ein Abrufweg gefunden ist.
+    aktiv: false
+    modus: sitemap
+    zweck: verlauf
+    sitemap_url: https://www.haufe.de/siteindex.xml
+    pfadmuster: /thema/personalie
+    saeule: presse
+    typ: personal
+    zugang: frei
+    zugang_geprueft_am: 2026-08-12
+    name: Haufe, Personalien des Monats
+    beleg: https://www.haufe.de/thema/personalie/
+    begruendung: >-
+      Monatliche Sammelbeiträge, die je Wechsel Vorgänger UND Nachfolger nennen — genau
+      die Angabe, die den Umbau eines Führungsteams belegt. robots.txt sperrt ClaudeBot
+      nur für /id/*, der Themenbereich ist frei.
+
+  - id: lebensmittelpraxis.de-personalien
+    domain: lebensmittelpraxis.de
+    aktiv: true
+    # Feed statt Sitemap: Die Rubrik bietet einen eigenen, und der bestehende
+    # Feed-Weg ist stabiler als HTML auszulesen. Am 12.08.2026 geprüft, 10
+    # aktuelle Einträge mit Firma und Position im Titel, etwa "Warenhauskonzern:
+    # Galeria macht Lopes zum Direktor für Warenbestandsmanagement".
+    modus: feed
+    zweck: verlauf
+    feed_url: https://www.lebensmittelpraxis.de/personalien.feed?type=rss
+    saeule: presse
+    typ: personal
+    zugang: frei
+    zugang_geprueft_am: 2026-08-12
+    name: Lebensmittel Praxis, Personalien
+    beleg: https://www.lebensmittelpraxis.de/personalien.html
+    begruendung: >-
+      Wochensammlung mit Firma und Position, gemessen 3,2 Meldungen je Woche. Deckt
+      Handel und Konsumgüter ab, wo die allgemeine Wirtschaftspresse dünn ist.
+
+  - id: hr-excellence-awards.de
+    domain: hr-excellence-awards.de
+    aktiv: true
+    modus: sitemap
+    sitemap_url: https://www.hr-excellence-awards.de/page-sitemap.xml
+    pfadmuster: /rueckblick/
+    saeule: presse
+    typ: personal
+    zugang: frei
+    zugang_geprueft_am: 2026-08-12
+    name: HR Excellence Awards, Preisträger mit Jury-Begründung
+    beleg: https://www.hr-excellence-awards.de/rueckblick/gewinner/
+    begruendung: >-
+      Die Jury schreibt je Preisträger 300 bis 500 Wörter, warum ausgezeichnet wurde —
+      und trifft damit das Kundenkriterium wörtlich. 154 Einträge und 113 Firmen im Jahr,
+      allerdings gesammelt im November. Vier der Kategorien treffen direkt:
+      Führungskräfteentwicklung, Change Management, Employee Engagement, Strategisches
+      Organisationsmanagement.
+
+  - id: inqa.de
+    domain: inqa.de
+    aktiv: true
+    modus: sitemap
+    pfadmuster: /praxisbeispiel
+    saeule: presse
+    typ: verband
+    zugang: frei
+    zugang_geprueft_am: 2026-08-12
+    name: Initiative Neue Qualität der Arbeit (BMAS), Praxisbeispiele
+    begruendung: >-
+      Praxisbeispiele mit wörtlichem O-Ton der Geschäftsführung zu Arbeitsqualität,
+      Resilienz und Führung — das Format, das im ganzen System die beste Ausbeute hat.
+      Die einzige der neun am 11.08.2026 geprüften Interviewquellen ohne jede
+      Nutzungsklausel; das Impressum beschränkt ausdrücklich nur Bildmaterial.
+      Einschränkung: Viele Betriebe liegen unter 100 Beschäftigten.
+
+  # ------------------------------------------------------------------- Modus `gleif`
+  #
+  # Der vierte Abrufweg, ergänzt am 23.08.2026. Anders als die drei Wege oben
+  # liest dieser Weg kein redaktionelles Medium, sondern das öffentliche
+  # LEI-Register (Legal Entity Identifier) der GLEIF (Global Legal Entity
+  # Identifier Foundation) — das weltweite Register der Unternehmenskennungen.
+  # Die Daten stehen ausdrücklich unter CC0-Lizenz, wörtlich: "The data
+  # available through the Access Service are provided under the CC0 licence"
+  # und "The Access Service ... is provided for free"
+  # (https://www.gleif.org/en/meta/lei-data-terms-of-use, geprüft 23.08.2026).
+  # Damit sind maschinelle und kommerzielle Nutzung ohne Einschränkung
+  # erlaubt — anders als die presserechtlichen Grauzonen weiter oben in
+  # dieser Datei.
+  #
+  # `feed_url` trägt hier NICHT den Direktlink auf eine Datendatei — die
+  # ändert sich täglich —, sondern den stabilen Einstiegspunkt der
+  # Golden-Copy-API, über den scanner/gleif.py die aktuelle Wochen-Delta
+  # selbst nachschlägt (siehe dortiger Modulkopf für die geprüften Feldnamen).
+
+  - id: gleif.org
+    domain: gleif.org
+    aktiv: true
+    modus: gleif
+    feed_url: https://goldencopy.gleif.org/api/v2/golden-copies/publishes?per_page=1
+    saeule: register
+    zugang_geprueft_am: 2026-08-23
+    name: GLEIF Golden Copy (LEI-Register)
+    typ: register
+    zugang: frei
+    beleg: https://goldencopy.gleif.org/api/v2/golden-copies/publishes?per_page=1
+    begruendung: >-
+      Liefert strukturierte Registerdaten — Umfirmierung, Fusion/Übernahme mit
+      Nachfolger, Auflösung/Liquidation, Rechtsformwechsel —, keinen
+      Fließtext. Das ist bewusst kein Ersatz für eine Medienquelle: GLEIF
+      liefert einen Anlass, nie den Kulturbeleg, den das Kernkriterium für
+      ein Zielsignal verlangt (siehe CLAUDE.md). Der Wert liegt darin, dass
+      die Quelle lückenlos und lizenzrechtlich unstrittig ist, wo die
+      presserechtliche Lage bei anderen Quellen dieser Datei Graubereiche hat.
