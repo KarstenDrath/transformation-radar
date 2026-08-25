@@ -73,6 +73,37 @@ domains:
       selbst "isAccessibleForFree: true"), lange Hintergrundstücke stehen hinter mm+
       ("isAccessibleForFree: false", geprüft am Block-House-Stück). Der freie Anteil trägt.
 
+  - id: wiwo.de
+    domain: wiwo.de
+    # GEPRÜFT UND ABGELEHNT am 25.08.2026, von Karsten Drath als Wunschquelle
+    # benannt. Die robots.txt sperrt unseren Abrufer ausdrücklich und mehrfach:
+    #   User-agent: anthropic-ai
+    #   User-agent: ClaudeBot
+    #   User-agent: Claude-Web
+    #   User-agent: Claude-SearchBot
+    #   User-agent: Cloudflare-Crawl
+    #   Disallow: /
+    # (selbst abgerufen 25.08.2026, https://www.wiwo.de/robots.txt). Das
+    # betrifft sowohl einen eigenen Abruf als auch die serverseitige Websuche
+    # (Cloudflare-Crawl). Anders als bei brandeins.de ist das kein Fließtext
+    # im Impressum, sondern eine maschinenlesbare Bot-Sperre in der robots.txt
+    # selbst — genau die Form, die keiner Abwägung mehr bedarf.
+    #
+    # Kein Antragsweg im Impressum vermerkt; nicht weiter geprüft, da die
+    # Sperre bereits für sich genommen bindend ist.
+    aktiv: false
+    modus: web_search
+    saeule: presse
+    zugang_geprueft_am: 2026-08-25
+    name: WirtschaftsWoche
+    typ: wirtschaft
+    zugang: teilweise_frei
+    beleg: https://www.wiwo.de/robots.txt
+    begruendung: >-
+      Von Karsten Drath gewünscht, rechtlich gesperrt — siehe Kommentar. Der Eintrag bleibt
+      bewusst stehen, obwohl die Quelle nicht läuft: Er hält die Prüfung fest, damit dieselbe
+      Quelle nicht in einigen Monaten erneut vorgeschlagen und erneut geprüft wird.
+
   - id: impulse.de
     domain: impulse.de
     # ABGESCHALTET am 10.08.2026. Ausdrücklicher Nutzungsvorbehalt nach § 44b Abs. 3 UrhG. Wörtlich:

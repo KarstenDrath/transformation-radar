@@ -150,6 +150,39 @@ Bereits bewertete Meldungen werden nicht erneut bezahlt.
    derselben Zeile derselben Datei. Alles, was Sie sonst eingetragen haben,
    bleibt unverändert stehen.
 
+### Ihre Eintragungen bleiben erhalten
+
+Drei Spalten der Arbeitsmappe gehören Ihnen: **„Ihre Entscheidung"**, **„Stand
+im Vertrieb"** und **„Ihre Notiz"**. Was Sie dort hineinschreiben, steht im
+Bericht der nächsten Woche wieder da — in der Zeile derselben Firma, auch wenn
+diese inzwischen an einer ganz anderen Stelle der Liste steht.
+
+Das passiert von selbst. Jeder Lauf liest zuerst die zuletzt erzeugte Mappe und
+übernimmt Ihre Eintragungen, bevor er die neue schreibt. Es kostet nichts und
+dauert Sekunden.
+
+Drei Dinge müssen dafür stimmen:
+
+1. **Die Datei ist gespeichert und geschlossen.** Was nur auf dem Bildschirm
+   steht und noch nicht gespeichert ist, kann niemand lesen.
+2. **Die letzte Spalte „Fund-Nr." bleibt unangetastet.** Sie ist die Verbindung
+   zwischen Ihrer Zeile und der Datenbank. Sortieren und Filtern schadet nicht —
+   die Nummer wandert mit ihrer Zeile. Löschen oder Überschreiben schon: Dann
+   findet der nächste Lauf nicht mehr, wohin Ihre Eintragung gehörte.
+3. **Übernommen wird nur aus der zuletzt erzeugten Datei.** Wer in einem drei
+   Wochen alten Bericht nachträgt, während neuere daneben liegen, wird nicht
+   gelesen.
+
+Am Anfang des Laufs steht in der Ausgabe eine Zeile wie
+`Übernahme aus 2026-08-25.xlsx: 3 Entscheidung(en), 1 Notiz(en) übernommen.`
+Stimmt etwas nicht — eine unbekannte Firma, ein Wort, das nicht ins Auswahlmenü
+gehört —, sagt die nächste Zeile, welche Excel-Zeile gemeint ist und warum sie
+übergangen wurde. Der Bericht entsteht in jedem Fall.
+
+**Eine Ausnahme:** Die Spalte **„Person gesucht?"** wird nicht übernommen. Ihr
+Zustand ergibt sich daraus, ob schon ein Name ermittelt wurde. Ein „ja", auf das
+kein `ansprechpartner`-Abruf folgte, ist beim nächsten Bericht wieder leer.
+
 ### Wenn etwas schiefgeht
 
 Ein Fehler in einem einzelnen Schritt beendet den Lauf in aller Regel nicht mehr.

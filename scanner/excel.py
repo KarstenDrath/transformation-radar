@@ -295,6 +295,25 @@ KANDIDATEN_SPALTEN: tuple[Spalte, ...] = (
         "zwei Verlaufsfaktoren. Die vollständige Rechnung mit allen Zahlen steht im Blatt "
         "„Legende“, dort auch ein Kandidat komplett nachgerechnet.",
     ),
+    # Die Zuordnung zwischen dieser Mappe und der Datenbank (ADR-0028). Ohne sie
+    # findet der nächste Lauf nicht wieder, in welche Zeile eine Eintragung
+    # gehörte. Sie steht ganz hinten, weil sie für die tägliche Arbeit nichts
+    # beiträgt — und sichtbar statt versteckt, weil eine Zuordnung, die niemand
+    # nachsehen kann, im Fehlerfall nicht zu klären ist.
+    #
+    # Es ist die Nummer des FUNDES, nicht die der Bewertung: Der Fund bleibt,
+    # die Bewertung entsteht bei jeder Prompt-Änderung neu.
+    Spalte(
+        "Fund-Nr.",
+        10,
+        "zahl",
+        "Die Nummer, unter der dieser Fund in der Datenbank steht. Sie verbindet Ihre "
+        "Eintragungen mit dem nächsten Bericht: Was Sie in „Ihre Entscheidung“, „Stand im "
+        "Vertrieb“ und „Ihre Notiz“ schreiben, steht nächste Woche wieder in derselben "
+        "Zeile. Sortieren und Filtern schadet nicht — die Nummer wandert mit ihrer Zeile. "
+        "Bitte nicht ändern oder löschen: Ohne sie geht die Eintragung dieser Zeile beim "
+        "nächsten Lauf verloren.",
+    ),
 )
 
 # The last machine words a reader would otherwise meet. `fuehrungswechsel` and
@@ -553,7 +572,15 @@ def schreibe_uebersicht(
     # 3. A range needs the column letter on BOTH ends. `D4:5000` looks
     #    plausible in a diff and is not a range at all -- caught only because
     #    the generated file was read back and the string inspected.
-    def bereich(spalte: str) -> str:
+    # 4. The column is looked up by its HEADER, never written as a letter.
+    #    Hard-coded letters were used here until 25.08.2026 and had silently
+    #    drifted: the sheet was reordered on 12.08.2026, the letters were not,
+    #    and three of the four live tiles pointed at columns whose values they
+    #    could never match -- "Kriterium belegt" counted "Passt zum Kriterium"
+    #    in the column "Person gesucht?" and therefore always showed 0. Nothing
+    #    failed, because a COUNTIF that matches nothing is a valid formula.
+    def bereich(kopf: str) -> str:
+        spalte = _spalte(kopf)
         return f"Kandidaten!{spalte}{erste_datenzeile}:{spalte}5000"
 
     # ADR-0025 splits what used to be one green tile. The old formula counted
@@ -563,19 +590,22 @@ def schreibe_uebersicht(
     # criterion is not evidenced. Two tiles state the two numbers separately
     # instead of one tile blurring them.
     kacheln = (
-        ("Kandidaten in der Liste", f"=SUBTOTAL(103,{bereich('D')})", BLAU_HELL),
+        # Counted over "Rang": it carries a number in every data row, so the
+        # count is the row count. A column that can be empty would quietly
+        # under-report the size of the list.
+        ("Kandidaten in der Liste", f"=SUBTOTAL(103,{bereich('Rang')})", BLAU_HELL),
         (
             "Kriterium belegt",
-            f'=COUNTIF({bereich("C")},"Passt zum Kriterium")'
-            f'+COUNTIF({bereich("C")},"Von Hand freigegeben")',
+            f'=COUNTIF({bereich("Bewertung")},"Passt zum Kriterium")'
+            f'+COUNTIF({bereich("Bewertung")},"Von Hand freigegeben")',
             GRUEN,
         ),
         (
             "Anlass, Beleg fehlt",
-            f'=COUNTIF({bereich("C")},"Anlass, Kulturbeleg fehlt")',
+            f'=COUNTIF({bereich("Bewertung")},"Anlass, Kulturbeleg fehlt")',
             BLAU_HELL,
         ),
-        ("neu seit dem letzten Bericht", f'=COUNTIF({bereich("L")},"ja")', GELB),
+        ("neu seit dem letzten Bericht", f'=COUNTIF({bereich("Neu?")},"ja")', GELB),
         ("aussortiert und nachlesbar", str(anzahl_aussortiert + anzahl_unklar), GRAU),
         # Findings judged with neither an occasion nor a culture claim are not
         # rows anyone can act on -- there is no event and no one to call. They
@@ -598,7 +628,10 @@ def schreibe_uebersicht(
     ws.row_dimensions[6].height = 32
     ws.row_dimensions[7].height = 46
 
-    ws.cell(8, 2, "Die ersten drei Zahlen folgen Ihrem Filter im Blatt „Kandidaten“.")
+    # Nur die erste Kachel zählt über SUBTOTAL und folgt damit dem Filter; die
+    # übrigen zählen über COUNTIF und tun es nicht. Der Satz sagt jetzt, was
+    # zutrifft, statt es für drei Zahlen zu behaupten.
+    ws.cell(8, 2, "Die erste Zahl folgt Ihrem Filter im Blatt „Kandidaten“.")
     ws.cell(8, 2).font = Font(name=SCHRIFT, size=9, italic=True, color=GRAU_TEXT)
 
     # -- Was ist das?

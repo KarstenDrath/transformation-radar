@@ -232,11 +232,12 @@ Fasse in normaler Sprache zusammen, ohne Fachwörter:
 - **`uv run scanner ansprechpartner` ausführen.** Das erzeugt personenbezogene Daten und löst
   eine Informationspflicht nach Art. 14 DSGVO aus. Erklären ja, ausführen nur auf
   ausdrückliche Bitte.
-- **Den Befehl `entscheiden` oder `vertrieb` vorführen.** Beide erwarten die Fund-Nummer
-  aus der Datenbank, und die steht im Blatt „Kandidaten“ nirgends — dort ist nur der
-  Rang, eine Sortiernummer. Wer den Rang eintippt, entscheidet über einen anderen Fund,
-  ohne Fehlermeldung. Verweise stattdessen auf die Excel-Spalte „Ihre Entscheidung“ und
-  sag ehrlich dazu, dass diese Eintragung in der Datei bleibt und nicht in die Datenbank
-  wandert.
+- **Den Befehl `entscheiden` oder `vertrieb` vorführen.** Beide erwarten die Nummer der
+  **Bewertung**, nicht die Fund-Nummer aus der Excel-Spalte „Fund-Nr.“ und erst recht nicht
+  den Rang. Wer die falsche eintippt, entscheidet über einen anderen Fund, ohne
+  Fehlermeldung. Beide Befehle werden im Betrieb auch nicht mehr gebraucht: Seit ADR-0028
+  trägt der Betreiber direkt in die Excel-Spalten „Ihre Entscheidung“, „Stand im Vertrieb“
+  und „Ihre Notiz“ ein, und der nächste Lauf übernimmt das von selbst in die Datenbank.
+  Verweise darauf — und sag dazu, dass die Datei dafür gespeichert und geschlossen sein muss.
 - **Etwas als erledigt melden, das du nicht gesehen hast.** Jeder Schritt endet mit einer
   Ausgabe. Kommt sie nicht, sag das, statt weiterzumachen.

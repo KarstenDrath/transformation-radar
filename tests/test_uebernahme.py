@@ -1,0 +1,263 @@
+"""Entries typed into one workbook must reappear in the next one (ADR-0028)."""
+
+from __future__ import annotations
+
+from datetime import date
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+from openpyxl import load_workbook
+
+from scanner import report, uebernahme
+from scanner.db import connect, init_schema
+
+
+class FakeAdapter:
+    def call(self, rolle: str, prompt: str, **kwargs: Any) -> Any:
+        return SimpleNamespace(content=[SimpleNamespace(type="text", text="Gesprächseinstieg")])
+
+
+def _seed(conn: Any, anzahl: int = 3) -> int:
+    """`anzahl` candidates, each with its own company, finding and assessment."""
+    run_id = conn.execute(
+        "INSERT INTO runs (gestartet_am, stufe) VALUES ('2026-08-25', 'run')"
+    ).lastrowid
+    for index in range(anzahl):
+        company_id = conn.execute(
+            """INSERT INTO companies (name, name_normalisiert, erstmals_gesehen)
+               VALUES (?, ?, '2026-08-25')""",
+            (f"Firma {index} GmbH", f"firma {index}"),
+        ).lastrowid
+        finding_id = conn.execute(
+            """INSERT INTO findings
+               (company_id, titel, quelle_url, quelle_domain, roh_text, url_hash,
+                inhalt_hash, gefunden_am, anlassart, run_id)
+               VALUES (?, ?, ?, 'example.com', 'Beleg im Volltext', ?, ?, ?,
+                       'reorganisation', ?)""",
+            (
+                company_id,
+                f"Umbau {index}",
+                f"https://example.com/{index}",
+                f"url-{index}",
+                f"inhalt-{index}",
+                date.today().isoformat(),
+                run_id,
+            ),
+        ).lastrowid
+        conn.execute(
+            """INSERT INTO assessments
+               (finding_id, stufe, ergebnis, kategorie, konfidenz, begruendung,
+                belegzitat, belegzitat_geprueft, modell, prompt_version,
+                anlassart, firma_name, firma_status, bewertet_am, run_id)
+               VALUES (?, 'classify', 'zielsignal', 'ANBAHNUNG', ?, 'Begründung',
+                       'Beleg im Volltext', 1, 'test-model', 'classify@test',
+                       'reorganisation', ?, 'geklaert', '2026-08-25', ?)""",
+            (finding_id, 0.50 + index / 100, f"Firma {index} GmbH", run_id),
+        )
+    conn.commit()
+    assert run_id is not None
+    return int(run_id)
+
+
+def _blatt(pfad: Path) -> Any:
+    return load_workbook(pfad, data_only=False)["Kandidaten"]
+
+
+def _spalten(ws: Any) -> tuple[int, dict[str, int]]:
+    """(header row, {header text: column number}) — never a fixed letter."""
+    for zeile in range(1, 6):
+        if str(ws.cell(zeile, 1).value or "").strip() == "Rang":
+            return zeile, {str(z.value).strip(): z.column for z in ws[zeile] if z.value is not None}
+    raise AssertionError("Keine Kopfzeile gefunden")
+
+
+def _zeilen_nach_firma(pfad: Path) -> dict[str, dict[str, Any]]:
+    """{company: {column header: value}} — the sheet as the reader sees it."""
+    ws = _blatt(pfad)
+    kopfzeile, spalten = _spalten(ws)
+    ergebnis: dict[str, dict[str, Any]] = {}
+    for zeile in range(kopfzeile + 1, ws.max_row + 1):
+        firma = str(ws.cell(zeile, spalten["Unternehmen"]).value or "").strip()
+        if firma:
+            ergebnis[firma] = {kopf: ws.cell(zeile, s).value for kopf, s in spalten.items()}
+    return ergebnis
+
+
+def _eintragen(pfad: Path, firma: str, eintraege: dict[str, str]) -> None:
+    """Type into the reader's columns of one row, exactly as a human would."""
+    wb = load_workbook(pfad)
+    ws = wb["Kandidaten"]
+    kopfzeile, spalten = _spalten(ws)
+    for zeile in range(kopfzeile + 1, ws.max_row + 1):
+        if str(ws.cell(zeile, spalten["Unternehmen"]).value or "").strip() == firma:
+            for kopf, wert in eintraege.items():
+                ws.cell(zeile, spalten[kopf], wert)
+            wb.save(pfad)
+            wb.close()
+            return
+    wb.close()
+    raise AssertionError(f"Firma {firma} steht nicht im Blatt")
+
+
+def test_eintragungen_stehen_im_naechsten_bericht_wieder_da(tmp_path: Path) -> None:
+    conn = connect(tmp_path / "scanner.db")
+    init_schema(conn)
+    run_id = _seed(conn)
+    berichte = tmp_path / "berichte"
+
+    erster = report.run(conn, run_id, berichte_dir=berichte, claude_adapter=FakeAdapter())
+
+    # Die Spalte trägt die Fund-Nummer, nicht den Rang.
+    zeilen = _zeilen_nach_firma(erster)
+    assert all(isinstance(z["Fund-Nr."], int) for z in zeilen.values())
+    assert zeilen["Firma 1 GmbH"]["Ihre Notiz"] in (None, "")
+
+    _eintragen(
+        erster,
+        "Firma 1 GmbH",
+        {
+            "Ihre Entscheidung": "freigegeben",
+            "Stand im Vertrieb": "kontaktiert",
+            "Ihre Notiz": "Rückruf am Montag vereinbart",
+        },
+    )
+
+    zweiter = report.run(conn, run_id, berichte_dir=berichte, claude_adapter=FakeAdapter())
+    assert zweiter != erster
+
+    neu = _zeilen_nach_firma(zweiter)["Firma 1 GmbH"]
+    assert neu["Ihre Entscheidung"] == "freigegeben"
+    assert neu["Stand im Vertrieb"] == "kontaktiert"
+    assert neu["Ihre Notiz"] == "Rückruf am Montag vereinbart"
+
+    # Die anderen Zeilen bleiben unberührt — kein Übertrag auf die Nachbarn.
+    andere = _zeilen_nach_firma(zweiter)["Firma 0 GmbH"]
+    assert andere["Ihre Notiz"] in (None, "")
+    assert andere["Ihre Entscheidung"] == "offen"
+
+
+def test_zuordnung_folgt_dem_fund_nicht_dem_rang(tmp_path: Path) -> None:
+    """Der Rang ändert sich jede Woche. Die Notiz darf nicht mitwandern."""
+    conn = connect(tmp_path / "scanner.db")
+    init_schema(conn)
+    run_id = _seed(conn)
+    berichte = tmp_path / "berichte"
+
+    erster = report.run(conn, run_id, berichte_dir=berichte, claude_adapter=FakeAdapter())
+    vorher = _zeilen_nach_firma(erster)
+    assert vorher["Firma 2 GmbH"]["Rang"] == 1  # höchste Konfidenz, also oben
+
+    _eintragen(erster, "Firma 2 GmbH", {"Ihre Notiz": "gehört zu Firma 2"})
+
+    # Die Rangfolge umdrehen: Firma 0 bekommt jetzt die höchste Konfidenz.
+    conn.execute(
+        """UPDATE assessments SET konfidenz = 0.99
+           WHERE finding_id = (SELECT id FROM findings WHERE titel = 'Umbau 0')"""
+    )
+    conn.commit()
+
+    zweiter = report.run(conn, run_id, berichte_dir=berichte, claude_adapter=FakeAdapter())
+    nachher = _zeilen_nach_firma(zweiter)
+
+    assert nachher["Firma 0 GmbH"]["Rang"] == 1
+    assert nachher["Firma 0 GmbH"]["Ihre Notiz"] in (None, "")
+    assert nachher["Firma 2 GmbH"]["Ihre Notiz"] == "gehört zu Firma 2"
+
+
+def test_unveraenderte_eintragung_wird_nicht_erneut_geschrieben(tmp_path: Path) -> None:
+    """Sonst hinge nach zwanzig Läufen zwanzigmal dieselbe Entscheidung am Fund."""
+    conn = connect(tmp_path / "scanner.db")
+    init_schema(conn)
+    run_id = _seed(conn)
+    berichte = tmp_path / "berichte"
+
+    erster = report.run(conn, run_id, berichte_dir=berichte, claude_adapter=FakeAdapter())
+    _eintragen(
+        erster,
+        "Firma 1 GmbH",
+        {"Ihre Entscheidung": "freigegeben", "Ihre Notiz": "eine Notiz"},
+    )
+
+    report.run(conn, run_id, berichte_dir=berichte, claude_adapter=FakeAdapter())
+    report.run(conn, run_id, berichte_dir=berichte, claude_adapter=FakeAdapter())
+    report.run(conn, run_id, berichte_dir=berichte, claude_adapter=FakeAdapter())
+
+    assert conn.execute("SELECT COUNT(*) FROM review_decisions").fetchone()[0] == 1
+    assert conn.execute("SELECT COUNT(*) FROM report_notizen").fetchone()[0] == 1
+
+
+def test_ungueltiger_wert_wird_gemeldet_statt_geschrieben(tmp_path: Path) -> None:
+    conn = connect(tmp_path / "scanner.db")
+    init_schema(conn)
+    run_id = _seed(conn)
+    berichte = tmp_path / "berichte"
+
+    erster = report.run(conn, run_id, berichte_dir=berichte, claude_adapter=FakeAdapter())
+    _eintragen(erster, "Firma 1 GmbH", {"Ihre Entscheidung": "vielleicht später"})
+
+    ergebnis = uebernahme.aus_vorherigem_bericht(conn, run_id, berichte_dir=berichte)
+
+    assert ergebnis.entscheidungen == 0
+    assert conn.execute("SELECT COUNT(*) FROM review_decisions").fetchone()[0] == 0
+    assert any("vielleicht später" in h for h in ergebnis.hinweise)
+
+
+def test_notiz_laesst_sich_wieder_leeren(tmp_path: Path) -> None:
+    conn = connect(tmp_path / "scanner.db")
+    init_schema(conn)
+    run_id = _seed(conn)
+    berichte = tmp_path / "berichte"
+
+    erster = report.run(conn, run_id, berichte_dir=berichte, claude_adapter=FakeAdapter())
+    _eintragen(erster, "Firma 1 GmbH", {"Ihre Notiz": "war ein Irrtum"})
+    zweiter = report.run(conn, run_id, berichte_dir=berichte, claude_adapter=FakeAdapter())
+    assert _zeilen_nach_firma(zweiter)["Firma 1 GmbH"]["Ihre Notiz"] == "war ein Irrtum"
+
+    _eintragen(zweiter, "Firma 1 GmbH", {"Ihre Notiz": ""})
+    dritter = report.run(conn, run_id, berichte_dir=berichte, claude_adapter=FakeAdapter())
+
+    assert _zeilen_nach_firma(dritter)["Firma 1 GmbH"]["Ihre Notiz"] in (None, "")
+    # Die alte Fassung bleibt lesbar — angehängt, nicht überschrieben.
+    assert conn.execute("SELECT COUNT(*) FROM report_notizen").fetchone()[0] == 2
+
+
+def test_alte_mappe_ohne_schluesselspalte_haelt_den_lauf_nicht_auf(tmp_path: Path) -> None:
+    """Eine Datei aus einer früheren Fassung wird gemeldet, nicht zum Fehler."""
+    conn = connect(tmp_path / "scanner.db")
+    init_schema(conn)
+    run_id = _seed(conn)
+    berichte = tmp_path / "berichte"
+
+    erster = report.run(conn, run_id, berichte_dir=berichte, claude_adapter=FakeAdapter())
+    wb = load_workbook(erster)
+    ws = wb["Kandidaten"]
+    kopfzeile, spalten = _spalten(ws)
+    ws.delete_cols(spalten["Fund-Nr."])
+    wb.save(erster)
+    wb.close()
+
+    ergebnis = uebernahme.aus_vorherigem_bericht(conn, run_id, berichte_dir=berichte)
+    assert ergebnis.entscheidungen == 0
+    assert any("ältere" in h for h in ergebnis.hinweise)
+    # Die Datei wurde gefunden, war nur nicht auswertbar. Der Satz darf das nicht
+    # als „keine neuen Eintragungen“ ausgeben — das läse sich wie ein Erfolg.
+    assert ergebnis.datei is not None
+    assert "kein früherer Bericht" not in ergebnis.als_satz()
+    assert "siehe Hinweis" in ergebnis.als_satz()
+
+    # Und der Bericht entsteht trotzdem.
+    zweiter = report.run(conn, run_id, berichte_dir=berichte, claude_adapter=FakeAdapter())
+    assert zweiter.exists()
+
+
+def test_ohne_vorherigen_bericht_passiert_nichts(tmp_path: Path) -> None:
+    conn = connect(tmp_path / "scanner.db")
+    init_schema(conn)
+    _seed(conn)
+
+    ergebnis = uebernahme.aus_vorherigem_bericht(conn, None, berichte_dir=tmp_path / "leer")
+
+    assert ergebnis.datei is None
+    assert ergebnis.zeilen == 0
+    assert "kein früherer Bericht" in ergebnis.als_satz()

@@ -68,6 +68,7 @@ from scanner.claude import (
     ServerToolFortsetzungUeberschritten,
     lade_yaml,
 )
+from scanner.uebernahme import aus_vorherigem_bericht
 
 BERICHTE_DIR = Path(__file__).resolve().parent.parent / "berichte"
 PROMPTS_DIR = Path(__file__).resolve().parent.parent / "prompts"
@@ -532,7 +533,13 @@ SELECT a.id, a.finding_id, a.ergebnis, a.kategorie, a.konfidenz, a.begruendung,
        (SELECT so.outcome FROM sales_outcomes so
         JOIN assessments sa ON sa.id = so.assessment_id
         WHERE sa.finding_id = a.finding_id
-        ORDER BY so.erfasst_am DESC, so.id DESC LIMIT 1) AS vertriebsstatus
+        ORDER BY so.erfasst_am DESC, so.id DESC LIMIT 1) AS vertriebsstatus,
+       -- The reader's own note, carried over from the previous workbook
+       -- (ADR-0028). Ordered by id, not by date: two notes written in the same
+       -- second are otherwise ordered arbitrarily, and the arbitrary one wins.
+       (SELECT rn.notiz FROM report_notizen rn
+        WHERE rn.finding_id = a.finding_id
+        ORDER BY rn.id DESC LIMIT 1) AS notiz
 FROM assessments a
 JOIN (
     SELECT f.id AS finding_id,
@@ -653,6 +660,10 @@ class KandidatZeile:
     rang: int = 0
     erschienen: str = ""
     belegte_kriterien: int = 0
+    # Die Zuordnung zur Datenbank für die Übernahme aus der Vorwoche (ADR-0028).
+    # Der Fund, nicht die Bewertung: `nummer` oben wechselt bei jeder
+    # Neubewertung, `finding_id` bleibt.
+    finding_id: int = 0
 
     def als_zeile(self) -> tuple[Any, ...]:
         """One row in exactly excel.KANDIDATEN_SPALTEN order.
@@ -710,6 +721,7 @@ class KandidatZeile:
             merkmale,
             self.verlauf_klartext,
             self.score,
+            self.finding_id,
         )
 
 
@@ -2630,6 +2642,17 @@ def run(
 
     heute = date.today()
 
+    # BEFORE the query below, not after: what the reader wrote into last week's
+    # workbook has to be in the database by the time this report reads from it,
+    # otherwise it would appear a week late (ADR-0028). Costs nothing -- one
+    # file read and a few SQLite writes, no model call.
+    uebernahme = aus_vorherigem_bericht(
+        conn, run_id, berichte_dir=berichte_dir, config_dir=config_dir
+    )
+    print(f"[scanner] {uebernahme.als_satz()}")
+    for hinweis in uebernahme.hinweise:
+        print(f"[scanner] Hinweis zur Übernahme: {hinweis}")
+
     kandidaten: list[KandidatZeile] = []
     ausgeschlossen: list[tuple[Any, ...]] = []
     zurueckgestellt: list[tuple[Any, ...]] = []
@@ -2762,6 +2785,8 @@ def run(
                     ),
                     reviewstatus=review_entscheidung or "",
                     vertriebsstatus=zeile["vertriebsstatus"] or "",
+                    notiz=zeile["notiz"] or "",
+                    finding_id=int(zeile["finding_id"]),
                 )
             )
         elif zeile["ergebnis"] == "ausgeschlossen":

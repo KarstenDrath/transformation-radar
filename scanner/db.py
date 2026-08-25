@@ -20,7 +20,11 @@ import sqlite3
 from pathlib import Path
 
 # Bump when the schema changes in a way that needs a migration step.
-SCHEMA_VERSION = 9
+#
+# 10 adds `report_notizen` (ADR-0028). A whole new table needs no migration
+# function: the CREATE ... IF NOT EXISTS in SCHEMA above creates it on an
+# existing database too, and the version bump below records that it happened.
+SCHEMA_VERSION = 10
 
 # Never hard-code an absolute path (HDS rule). The database lives beside the
 # package, in data/, which .gitignore excludes.
@@ -241,6 +245,27 @@ CREATE INDEX IF NOT EXISTS idx_sales_outcomes_assessment
     ON sales_outcomes(assessment_id, erfasst_am DESC);
 CREATE INDEX IF NOT EXISTS idx_sales_outcomes_company
     ON sales_outcomes(company_id, erfasst_am DESC);
+
+-- The reader's free-text note from the workbook column "Ihre Notiz" (ADR-0028).
+--
+-- Keyed on finding_id, not assessment_id, and that is the whole point: a
+-- finding is immutable, an assessment is replaced whenever the prompt changes.
+-- Keyed on the assessment, every note would have been lost by the re-run that
+-- ADR-0027 triggered -- exactly when the accumulated notes are worth most.
+--
+-- Append-only like every other human record here. The current note is the
+-- newest row for a finding; earlier ones stay readable, so an accidental
+-- overwrite in Excel does not destroy what was written last week.
+CREATE TABLE IF NOT EXISTS report_notizen (
+    id                  INTEGER PRIMARY KEY,
+    finding_id          INTEGER NOT NULL REFERENCES findings(id),
+    notiz               TEXT NOT NULL,
+    erfasst_von         TEXT NOT NULL,
+    erfasst_am          TEXT NOT NULL,
+    run_id              INTEGER REFERENCES runs(id)
+);
+CREATE INDEX IF NOT EXISTS idx_report_notizen_finding
+    ON report_notizen(finding_id, id DESC);
 
 -- Generated wording is cached separately from the judgement. Re-exporting a
 -- report must not spend money again, and changing the wording prompt must not

@@ -134,6 +134,12 @@ uv run ruff check . && uv run ruff format --check . && uv run pyright && uv run 
    Die Darstellung liegt in `scanner/excel.py`, das Sammeln und Ordnen in `scanner/report.py`.
    Der Aufhänger ist keine Rechtsfreigabe; für einen B2B-Telefonanruf gilt § 7 Abs. 2 Nr. 1 UWG,
    siehe `PRIVACY.md`.
+   Seit ADR-0028 ist die Mappe zugleich **Eingabe**: `report` liest vor dem Schreiben die
+   zuletzt erzeugte Datei und übernimmt „Ihre Entscheidung", „Stand im Vertrieb" und „Ihre
+   Notiz" in die Datenbank (`scanner/uebernahme.py`). Zugeordnet wird über die Spalte
+   `Fund-Nr.` — die `findings.id`, **nicht** die `assessments.id` und **nicht** den Rang.
+   Geschrieben wird nur, was sich geändert hat: `review_decisions` ist die Eichgrundlage aus
+   ADR-0012, und eine mehrfach gezählte Entscheidung verfälscht sie.
 7. **Berichte und Datenbank gehören nie ins Repo.** Sie enthalten Kunden- und Personendaten.
 8. **Eine Einstellung, die sich auf eine andere Einstellung bezieht, ist ein Fehler.** Am 10.08.2026
    kippte die Aufhänger-Schwelle lautlos ins Gegenteil, weil sie als Abstand zu einer Zahl definiert
@@ -169,6 +175,7 @@ Alle in `docs/adr/`, Vorlage in `docs/adr/TEMPLATE.md`. Die tragenden:
 | [0025](docs/adr/ADR-0025-anlass-zaehlt-auch-ohne-kulturbeleg.md) | Ein echter Anlass zählt auch ohne Kulturbeleg als Lead |
 | [0026](docs/adr/ADR-0026-anhaeufung-wirkt-auf-die-rangfolge.md) | Die gesammelte Firmengeschichte wirkt auf die Rangfolge |
 | [0027](docs/adr/ADR-0027-phase-vom-kulturbeleg-entkoppeln.md) | Die Phase ist vom Kulturbeleg entkoppelt |
+| [0028](docs/adr/ADR-0028-eintragungen-aus-der-excel-uebernehmen.md) | Eintragungen aus der Excel werden bei jedem Lauf übernommen |
 
 Vollständige Liste inklusive der überholten: `ls docs/adr/`.
 
@@ -198,6 +205,7 @@ Befehlszeile. Vier Sätze wirst du regelmäßig hören:
 | „Starte den Lauf" | **In einem eigenen Fenster starten, nie direkt** — deine Befehle laufen höchstens zehn Minuten, ein Lauf braucht länger. Windows: `powershell -Command "Start-Process powershell -ArgumentList '-NoExit','-File','scripts\lauf-starten.ps1'"` — der Umweg über `powershell -Command` ist nötig, weil dein Werkzeug dort als Git-Bash laufen kann, das `Start-Process` nicht kennt. Der Bericht öffnet sich am Ende von selbst |
 | „Prüf mal diese Quelle" / „Können wir X dazunehmen" | Ablauf `quelle-pruefen` unter `.claude/skills/`. **Niemals eine Quelle aktiv schalten ohne die Rechtsprüfung** — auch nicht auf ausdrückliche Bitte |
 | „Warum steht bei Firma Y kein Name?" | In der Excel steht „kein Name gefunden" mit Grund. Bei etwa jeder dritten Firma ist das normal (14 von 20, gemessen 16.08.2026) — nicht als Fehler behandeln |
+| „Bleiben meine Eintragungen erhalten?" | Ja, seit ADR-0028: „Ihre Entscheidung", „Stand im Vertrieb" und „Ihre Notiz" werden beim nächsten Lauf aus der letzten Mappe übernommen. Bedingung: Datei gespeichert, geschlossen, Spalte `Fund-Nr.` unangetastet. Die Spalte „Person gesucht?" gehört ausdrücklich **nicht** dazu |
 | „Das kostet zu viel" | `max_kosten_usd` in `config/lauf.yaml` senken, oder `effort` in `config/modelle.yaml` von `high` auf `medium` (halbiert die Bewertungskosten, siehe `docs/kunde/UEBERGABE.md`) |
 
 **Drei Dinge, die im Betrieb anders wiegen als in der Entwicklung:**
