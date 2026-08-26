@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 from datetime import date
 from pathlib import Path
@@ -9,7 +10,7 @@ from typing import Any
 import pytest
 from openpyxl import load_workbook
 
-from scanner import report
+from scanner import kennzahlen, report
 from scanner.claude import ClaudeAufrufFehler
 from scanner.db import connect, init_schema
 
@@ -20,6 +21,19 @@ class FakeAdapter:
 
     def call(self, rolle: str, prompt: str, **kwargs: Any) -> Any:
         self.calls.append((rolle, prompt, kwargs))
+        if rolle == "kennzahlen":
+            # Diese Rolle bekommt ein erzwungenes JSON-Schema, die Antwort ist
+            # also immer JSON — auch dann, wenn nichts gefunden wurde. Gäbe die
+            # Attrappe hier Fliesstext zurück, würde sie einen Fall nachstellen,
+            # den es in Betrieb nicht gibt, und der Test bewiese nichts.
+            leer = json.dumps(
+                {
+                    feld: ""
+                    for merkmal in kennzahlen.MERKMALE
+                    for feld in (merkmal, f"{merkmal}_beleg")
+                }
+            )
+            return SimpleNamespace(content=[SimpleNamespace(type="text", text=leer)])
         return SimpleNamespace(
             content=[SimpleNamespace(type="text", text="Konkreter Gesprächseinstieg")]
         )
@@ -101,8 +115,22 @@ def test_report_is_formula_free_and_reexport_uses_cached_text(tmp_path: Path) ->
     report.run(conn, run_id, berichte_dir=output_dir, claude_adapter=adapter)
 
     assert first.exists()
-    assert len(adapter.calls) == 12
-    assert conn.execute("SELECT COUNT(*) FROM generated_texts").fetchone()[0] == 12
+    # Nach Rolle getrennt gezählt: Seit ADR-0029 ruft derselbe Lauf auch die
+    # Kennzahlen-Rolle auf. Eine Gesamtzahl würde die Aussage dieses Tests --
+    # ein Aufhänger je Kandidat, der zweite Lauf nimmt den Zwischenspeicher --
+    # bei jeder weiteren Rolle erneut verwässern.
+    aufhaenger_aufrufe = [aufruf for aufruf in adapter.calls if aufruf[0] == "aufhaenger"]
+    kennzahlen_aufrufe = [aufruf for aufruf in adapter.calls if aufruf[0] == "kennzahlen"]
+    assert len(aufhaenger_aufrufe) == 12
+    # Auch die Kennzahlen fragen jeden Artikel nur einmal. Der FakeAdapter
+    # findet in diesen Testartikeln nichts — und genau dieser leere Ausgang muss
+    # vermerkt werden, sonst zahlt jeder Folgelauf ihn erneut. Zwei Drittel der
+    # echten Artikel nennen keine Zahl, das ist also der Normalfall.
+    assert len(kennzahlen_aufrufe) == 12
+    assert (
+        conn.execute("SELECT COUNT(*) FROM generated_texts WHERE art = 'aufhaenger'").fetchone()[0]
+        == 12
+    )
     workbook = load_workbook(first, data_only=False)
     assert workbook.sheetnames == [
         "Übersicht",
@@ -132,10 +160,15 @@ def test_report_is_formula_free_and_reexport_uses_cached_text(tmp_path: Path) ->
     # Position ist keine Geschmacksfrage: `freeze_panes` steht auf D, also
     # bleiben genau die ersten drei Spalten beim Blättern nach rechts stehen.
     # Angekreuzt wird dort, wo gelesen wird.
-    assert headers[:7] == [
+    # „Kennzahlen“ steht seit ADR-0029 an vierter Stelle, also unmittelbar
+    # hinter dem Namen und als erste Spalte, die beim Blättern wegwandert: Die
+    # Größe entscheidet mit, wen man anruft, eine vierte festgehaltene Spalte
+    # nähme aber zu viel Breite.
+    assert headers[:8] == [
         "Rang",
         "Unternehmen",
         "Person gesucht?",
+        "Kennzahlen",
         "Phase",
         "Bewertung",
         "Was ist passiert?",
@@ -143,6 +176,7 @@ def test_report_is_formula_free_and_reexport_uses_cached_text(tmp_path: Path) ->
     ]
     assert "Ihre Entscheidung" in headers
     assert "Ihre Notiz" in headers
+    assert headers[-1] == "Fund-Nr."
     # Kein einziges Maschinenwort darf den Kunden erreichen.
     alle_texte = " ".join(
         str(cell.value) for row in kandidaten.iter_rows() for cell in row if cell.value is not None

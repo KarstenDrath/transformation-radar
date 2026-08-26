@@ -162,6 +162,22 @@ rollen:
     preis_eingabe: 1.00
     preis_ausgabe: 5.00
 
+  kennzahlen:
+    beschreibung: >-
+      Liest Mitarbeiterzahl, Umsatz und Standorte aus dem gespeicherten
+      Artikeltext (ADR-0029). Reines Wiedergeben mit anschließender
+      mechanischer Belegprüfung — es wird nichts abgewogen und nichts
+      geschlossen, deshalb das kleinste Modell. Läuft nur für Kandidaten, die
+      es in den Bericht schaffen, und nur solange die Firma die Zahl noch
+      nicht hat.
+      ACHTUNG, wie triage, identify und enrich: bewusst OHNE "effort". Haiku
+      nimmt den Parameter nicht an und antwortet mit HTTP 400. Das Weglassen
+      ist die Konfiguration, kein Versehen.
+    modell: claude-haiku-4-5
+    max_tokens: 1500
+    preis_eingabe: 1.00
+    preis_ausgabe: 5.00
+
   aufhaenger:
     beschreibung: >-
       Formuliert je Kandidat den Gesprächsaufhänger, der die konkrete

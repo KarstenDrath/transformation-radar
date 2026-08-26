@@ -73,6 +73,74 @@ domains:
       selbst "isAccessibleForFree: true"), lange Hintergrundstücke stehen hinter mm+
       ("isAccessibleForFree: false", geprüft am Block-House-Stück). Der freie Anteil trägt.
 
+  # ------------------------------------------------------ Register (Kennzahlen)
+
+  - id: unternehmensregister.de
+    domain: unternehmensregister.de
+    # GEPRÜFT UND ABGELEHNT am 26.08.2026. Gesucht wurde eine belastbare Quelle
+    # für Umsatz und Beschäftigtenzahl, nachdem die Extraktion aus dem
+    # Artikeltext (ADR-0029) den Umsatz nur bei 2,5 Prozent der Meldungen
+    # findet.
+    #
+    # Die robots.txt sperrt für JEDEN Abrufer ("User-Agent: *") genau die
+    # Pfade, die man dafür bräuchte, selbst abgerufen am 26.08.2026:
+    #   Disallow: /de/veroeffentlichung   -- die Jahresabschlüsse selbst
+    #   Disallow: /de/registerinformationen
+    #   Disallow: /de/suche
+    # Freigegeben ist nur der Rest der Seite. Ein Zugriff auf die gesperrten
+    # Pfade wäre also nicht die Auslegung eines Grenzfalls, sondern das
+    # Übergehen einer ausdrücklichen Anweisung.
+    #
+    # Wiedervorlage nur, wenn ein amtlicher, ausdrücklich für die maschinelle
+    # Nutzung vorgesehener Zugang entsteht.
+    aktiv: false
+    modus: web_search
+    saeule: register
+    zugang_geprueft_am: 2026-08-26
+    name: Unternehmensregister (Jahresabschlüsse)
+    typ: register
+    zugang: frei
+    beleg: https://www.unternehmensregister.de/robots.txt
+    begruendung: >-
+      Als Kennzahlen-Quelle geprüft und rechtlich abgelehnt — siehe Kommentar. Der Eintrag
+      bleibt stehen, damit dieselbe Quelle nicht erneut vorgeschlagen und erneut geprüft wird.
+
+  - id: bundesanzeiger.de
+    domain: bundesanzeiger.de
+    # GEPRÜFT UND ZURÜCKGESTELLT am 26.08.2026, zusammen mit
+    # unternehmensregister.de.
+    #
+    # Anders als dort ist die robots.txt hier unauffällig: Für "User-Agent: *"
+    # sind nur /nlp und /construction_page.html gesperrt, ein Nutzungsvorbehalt
+    # nach § 44b UrhG steht nicht darin (selbst abgerufen 26.08.2026).
+    #
+    # Der Ausschlussgrund ist technisch und liegt vor der Rechtsfrage: Die
+    # Seite liefert ihren Inhalt ausschließlich über eine JavaScript-gesteuerte
+    # Sitzung. Der statische Abruf gibt nur das Gerüst zurück, im Impressum
+    # steht als einziger Fließtext der Hinweis, die Fensterbreite zu vergrößern;
+    # die Nutzungsbedingungen antworten mit einer Weiterleitung (HTTP 302) und
+    # ohne Inhalt. Keiner der vier Abrufwege dieses Projekts -- feed, wordpress,
+    # sitemap, web_search -- erreicht damit einen Jahresabschluss.
+    #
+    # Weil die Nutzungsbedingungen nicht gelesen werden konnten, ist die
+    # Rechtsfrage NICHT beantwortet, sondern offen. Vor jeder Wiederaufnahme
+    # ist sie zuerst zu klären -- die unauffällige robots.txt allein trägt das
+    # nicht.
+    #
+    # Der amtliche Massendatenzugang ist kostenpflichtig und fällt damit unter
+    # den Ausschluss kostenpflichtiger Datenquellen in CLAUDE.md.
+    aktiv: false
+    modus: web_search
+    saeule: register
+    zugang_geprueft_am: 2026-08-26
+    name: Bundesanzeiger
+    typ: register
+    zugang: frei
+    beleg: https://www.bundesanzeiger.de/robots.txt
+    begruendung: >-
+      Als Kennzahlen-Quelle geprüft und zurückgestellt — technisch nicht erreichbar, Rechtsfrage
+      offen. Siehe Kommentar.
+
   - id: wiwo.de
     domain: wiwo.de
     # GEPRÜFT UND ABGELEHNT am 25.08.2026, von Karsten Drath als Wunschquelle

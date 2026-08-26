@@ -131,6 +131,24 @@ KANDIDATEN_SPALTEN: tuple[Spalte, ...] = (
         "„erledigt“ heißt: schon geholt. „kein Name gefunden“ heißt: gefragt, aber die "
         "Quelle nennt niemanden namentlich — hier müssen Sie selbst schauen.",
     ),
+    # Direkt hinter dem Firmennamen und damit die erste Spalte, die beim
+    # Blättern nach rechts wegwandert: Die Größe entscheidet mit, ob sich ein
+    # Anruf lohnt, gehört also nach vorn — aber `freeze_panes` steht auf D, und
+    # eine vierte festgehaltene Spalte nähme zu viel Breite.
+    Spalte(
+        "Kennzahlen",
+        34,
+        "lang",
+        "Mitarbeitende, Umsatz und Standorte — ausschließlich aus dem Artikeltext gelesen, "
+        "nie geschätzt und nie aus anderem Wissen ergänzt. Jede Zahl muss mit einer "
+        "wörtlichen Textstelle belegt sein, und die Ziffern müssen im Artikel vorkommen; "
+        "sonst wird sie verworfen. "
+        "„keine Angabe im Artikel“ heißt genau das: Die Meldung nennt keine Zahl. Das ist "
+        "der häufigere Fall — gemessen an 324 Artikeln steht die Mitarbeiterzahl in 30 "
+        "Prozent, der Umsatz in 2,5 Prozent. "
+        "Einmal gefundene Zahlen bleiben der Firma erhalten und stehen auch in späteren "
+        "Berichten, selbst wenn die neue Meldung sie nicht nennt.",
+    ),
     Spalte(
         "Phase",
         22,

@@ -57,7 +57,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.properties import PageSetupProperties
 from openpyxl.worksheet.worksheet import Worksheet
 
-from scanner import excel, loeschen
+from scanner import excel, kennzahlen, loeschen
 from scanner.anhaeufung import STATUS_NEU, effektiver_zustand, firma_gemeldet
 from scanner.claude import (
     BudgetUeberschritten,
@@ -664,6 +664,13 @@ class KandidatZeile:
     # Der Fund, nicht die Bewertung: `nummer` oben wechselt bei jeder
     # Neubewertung, `finding_id` bleibt.
     finding_id: int = 0
+    # Fertig formatierte Kennzahlen-Zelle (ADR-0029). Der Text entsteht in
+    # kennzahlen.als_text(), nicht hier: Wer eine Kandidatenzeile liest, soll
+    # dieselbe Zeichenkette sehen wie der Kunde in der Mappe.
+    kennzahlen: str = ""
+    # Für den Nachschlag der Firmen-Kennzahlen. Die Zahlen hängen an der Firma,
+    # nicht am Fund — deshalb reicht die Fund-Nummer hier nicht.
+    company_id: int | None = None
 
     def als_zeile(self) -> tuple[Any, ...]:
         """One row in exactly excel.KANDIDATEN_SPALTEN order.
@@ -688,6 +695,7 @@ class KandidatZeile:
             # benutzbar. Eine eigene Datenbankspalte dafür wäre eine zweite
             # Wahrheit über denselben Sachverhalt.
             "erledigt" if self.ansprechpartner else "",
+            self.kennzahlen or kennzahlen.LEER_HINWEIS,
             excel.klartext(self.kategorie, excel.KATEGORIE_KLARTEXT),
             self.urteil,
             excel.klartext(self.anlassart, excel.ANLASS_KLARTEXT),
@@ -2787,6 +2795,9 @@ def run(
                     vertriebsstatus=zeile["vertriebsstatus"] or "",
                     notiz=zeile["notiz"] or "",
                     finding_id=int(zeile["finding_id"]),
+                    company_id=(
+                        int(zeile["company_id"]) if zeile["company_id"] is not None else None
+                    ),
                 )
             )
         elif zeile["ergebnis"] == "ausgeschlossen":
@@ -2886,10 +2897,24 @@ def run(
     # verwendet; für die übrigen steht ein Hinweis in der Zelle. Kein einziger
     # Modellaufruf, keine Kosten, und die Mappe entsteht immer.
     aufhaenger_erzeugen = bool(lauf_cfg.get("bericht", {}).get("aufhaenger_erzeugen", True))
+    # ADR-0029. Getrennt vom Aufhänger-Schalter, weil die beiden verschieden
+    # teuer sind: Haiku gegen Sonnet, rund ein Zwanzigstel je Aufruf.
+    kennzahlen_ermitteln = bool(lauf_cfg.get("bericht", {}).get("kennzahlen_ermitteln", True))
+    kennzahlen_prompt, kennzahlen_pruefsumme = kennzahlen.lade_prompt(PROMPTS_DIR)
+    kennzahlen_modell = str(modelle_cfg["rollen"][kennzahlen.ROLLE]["modell"])
     kandidaten_mit_text: list[KandidatZeile] = []
     erstmals_gemeldete_firmen: set[int] = set()
     lokale_aufhaenger_fehler: list[str] = []
-    for kandidat in kandidaten:
+    for roh_kandidat in kandidaten:
+        # Was die Firma schon weiss, kostet nichts und gilt für jede Zeile —
+        # auch für die abgestuften, für die weiter unten kein bezahlter Aufruf
+        # mehr erfolgt. Ergänzt wird nur im bezahlten Zweig.
+        kandidat = replace(
+            roh_kandidat,
+            kennzahlen=kennzahlen.als_text(
+                kennzahlen.vorhandene_werte(conn, roh_kandidat.company_id)
+            ),
+        )
         # A conversation starter costs a Sonnet call, and for a demoted row it
         # would be money spent on a call nobody makes: "Ereignis ohne
         # Menschen-Bezug" is an observation to keep, not a lead to phone.
@@ -2930,14 +2955,45 @@ def run(
         # domain/date. Resolve the one authoritative assessment row by id.
         quelle = conn.execute(
             """SELECT a.begruendung, a.belegzitat, f.company_id, f.quelle_url,
-                      f.quelle_domain, f.gefunden_am
+                      f.quelle_domain, f.gefunden_am, f.titel, f.roh_text
                FROM assessments a JOIN findings f ON f.id = a.finding_id
                WHERE a.id = ?""",
             (kandidat.nummer,),
         ).fetchone()
         assert quelle is not None
+
         gestartet_am = datetime.now(UTC).isoformat(timespec="seconds")
         try:
+            # Innerhalb desselben Blocks wie der Aufhänger, obwohl es eine
+            # eigene Rolle ist: Ein toter Schlüssel oder ein leeres Guthaben
+            # trifft beide, und die Fehlerbehandlung darunter schreibt den
+            # Vorgang in `item_attempts`, bevor sie ihn weiterreicht. Ein
+            # zweiter, eigener Block würde denselben Nachweis ein zweites Mal
+            # bauen — und wäre die erste Stelle, die bei einer Änderung
+            # vergessen wird. `ermittle` ruft nur an, wenn der Firma wirklich
+            # etwas fehlt, und schreibt Gefundenes sofort fest; ein danach
+            # scheiternder Aufhänger kostet also keine bereits ermittelte Zahl.
+            if kennzahlen_ermitteln:
+                kandidat = replace(
+                    kandidat,
+                    kennzahlen=kennzahlen.als_text(
+                        kennzahlen.ermittle(
+                            conn,
+                            adapter,
+                            assessment_id=kandidat.nummer,
+                            prompt_version=kennzahlen_pruefsumme,
+                            modell=kennzahlen_modell,
+                            company_id=kandidat.company_id,
+                            firma_name=kandidat.firma,
+                            titel=str(quelle["titel"] or ""),
+                            roh_text=quelle["roh_text"],
+                            quelle_url=quelle["quelle_url"] or "",
+                            system_prompt=kennzahlen_prompt,
+                            run_id=run_id,
+                        )
+                    ),
+                )
+
             aufhaenger_text = _hole_oder_erzeuge_aufhaenger(
                 conn,
                 adapter,

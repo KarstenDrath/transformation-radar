@@ -36,6 +36,8 @@ quellenrang:
 # -- nicht geloescht (Projektregel: Verfall ist ein Gewicht, keine Loeschung).
 merkmale_gueltigkeit_monate:
   mitarbeiterzahl: 24 # begruendet -- Offenlegungsfrist § 325 HGB (ein Jahr) plus Pflichtangabe § 285 Nr. 7 HGB
+  umsatz: 24 # begruendet -- gleiche Offenlegungslogik wie mitarbeiterzahl
+  standorte: 36 # gesetzt -- Standortnetze aendern sich seltener als Personal- und Umsatzzahlen
   hauptsitz_land: 36 # gesetzt -- aendert sich selten
   branche: 36 # gesetzt
   finanzdienstleister: 24 # gesetzt

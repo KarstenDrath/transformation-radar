@@ -180,6 +180,17 @@ bericht:
   # Gesprächsaufhänger je Kandidat erzeugen. Kostet einen Modellaufruf je Fall.
   aufhaenger_erzeugen: true
 
+  # Mitarbeiterzahl, Umsatz und Standorte aus dem Artikeltext lesen (ADR-0029).
+  # Ein Haiku-Aufruf je Kandidat, dessen Firma die Zahl noch nicht hat — rund
+  # ein Zwanzigstel dessen, was ein Gesprächsaufhänger kostet. Einmal gefundene
+  # Zahlen bleiben der Firma erhalten, die Zahl der Aufrufe sinkt also von
+  # Woche zu Woche.
+  #
+  # Steht der Schalter auf false, werden nur bereits gespeicherte Zahlen
+  # angezeigt und keine neuen ermittelt. Die Spalte bleibt in beiden Fällen
+  # gefüllt — im Zweifel mit „keine Angabe im Artikel".
+  kennzahlen_ermitteln: true
+
   # Wie viele Kandidaten in die Excel kommen. 0 heißt: alle, sortiert nach
   # Priorität (ADR-0023 — die Rangfolge entscheidet, was zuerst gelesen wird,
   # nicht eine Abschneidung, die den Rest verbirgt).

@@ -176,6 +176,7 @@ Alle in `docs/adr/`, Vorlage in `docs/adr/TEMPLATE.md`. Die tragenden:
 | [0026](docs/adr/ADR-0026-anhaeufung-wirkt-auf-die-rangfolge.md) | Die gesammelte Firmengeschichte wirkt auf die Rangfolge |
 | [0027](docs/adr/ADR-0027-phase-vom-kulturbeleg-entkoppeln.md) | Die Phase ist vom Kulturbeleg entkoppelt |
 | [0028](docs/adr/ADR-0028-eintragungen-aus-der-excel-uebernehmen.md) | Eintragungen aus der Excel werden bei jedem Lauf übernommen |
+| [0029](docs/adr/ADR-0029-kennzahlen-aus-dem-artikeltext.md) | Kennzahlen zum Unternehmen aus dem Artikeltext, mit Belegpflicht |
 
 Vollständige Liste inklusive der überholten: `ls docs/adr/`.
 
