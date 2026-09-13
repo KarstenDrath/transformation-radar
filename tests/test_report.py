@@ -156,10 +156,11 @@ def test_report_is_formula_free_and_reexport_uses_cached_text(tmp_path: Path) ->
     # (1) Für Laien: Spaltenköpfe sind Fragen und Klartext, keine Feldnamen.
     # Neu geordnet am 12.08.2026: Das Blatt gehört dem Vertrieb, nicht der
     # Rechnung. Vorne steht, was für den Anruf zählt.
-    # „Person gesucht?“ steht seit dem 16.08.2026 an dritter Stelle. Die
+    # An dritter Stelle steht die Spalte, die den Zustand der Zeile zeigt. Die
     # Position ist keine Geschmacksfrage: `freeze_panes` steht auf D, also
     # bleiben genau die ersten drei Spalten beim Blättern nach rechts stehen.
-    # Angekreuzt wird dort, wo gelesen wird.
+    # Seit ADR-0030 wird dort nicht mehr angekreuzt, ob ein Name gesucht werden
+    # soll -- Namen kommen für jede Zeile. Seit ADR-0031 steht dort „Behalten“.
     # „Kennzahlen“ steht seit ADR-0029 an vierter Stelle, also unmittelbar
     # hinter dem Namen und als erste Spalte, die beim Blättern wegwandert: Die
     # Größe entscheidet mit, wen man anruft, eine vierte festgehaltene Spalte
@@ -167,7 +168,7 @@ def test_report_is_formula_free_and_reexport_uses_cached_text(tmp_path: Path) ->
     assert headers[:8] == [
         "Rang",
         "Unternehmen",
-        "Person gesucht?",
+        "Behalten",
         "Kennzahlen",
         "Phase",
         "Bewertung",
@@ -188,9 +189,10 @@ def test_report_is_formula_free_and_reexport_uses_cached_text(tmp_path: Path) ->
     # Auswahlmenü auf der Entscheidungsspalte, klickbarer Quell-Link.
     assert str(kandidaten.auto_filter.ref).startswith("A2:")
     assert kandidaten.freeze_panes == "D3"
-    # Drei seit dem 16.08.2026: „Person gesucht?“ ist dazugekommen. Es sind
-    # genau die Spalten, die dem Leser gehören und in die er selbst schreibt.
-    assert len(kandidaten.data_validations.dataValidation) == 3
+    # Zwei seit ADR-0030: „Behalten“ ist eine Anzeige, kein Eingabefeld, und hat
+    # deshalb kein Auswahlmenü mehr. Übrig bleiben genau die Spalten, in die der
+    # Leser selbst schreibt.
+    assert len(kandidaten.data_validations.dataValidation) == 2
     quell_zelle = kandidaten.cell(row=3, column=headers.index("Zum Artikel") + 1)
     assert quell_zelle.value == "Artikel öffnen"
     assert quell_zelle.hyperlink is not None
@@ -216,7 +218,7 @@ def test_report_is_formula_free_and_reexport_uses_cached_text(tmp_path: Path) ->
     begruendung_zelle = kandidaten.cell(row=3, column=headers.index("Warum dieser Kandidat?") + 1)
     assert "[armenakis:" not in str(begruendung_zelle.value)
     assert "Erfüllte Merkmale" in headers
-    assert workbook.properties.title == "Transformation Signal Scanner — Wochenbericht"
+    assert workbook.properties.title == "Transformations-Radar — Wochenbericht"
 
     # Die Übersicht rechnet mit SUBTOTAL, damit ihre Zahlen dem Filter folgen.
     uebersicht = workbook["Übersicht"]
@@ -245,9 +247,16 @@ def test_one_failed_starter_yields_visible_partial_report_and_continues(tmp_path
     run_id = _seed(conn)
 
     class FailingAdapter(FakeAdapter):
+        """Der erste Gesprächsaufhänger scheitert, alle weiteren gelingen.
+
+        Auf die ROLLE bezogen, nicht auf die Aufrufnummer: Seit ADR-0030 läuft
+        vor den Aufhängern die Namenssuche über dieselbe Tür, und ein Test, der
+        „der erste Aufruf“ sagt, prüfte danach den Ausfall einer anderen Stufe.
+        """
+
         def call(self, rolle: str, prompt: str, **kwargs: Any) -> Any:
             self.calls.append((rolle, prompt, kwargs))
-            if len(self.calls) == 1:
+            if rolle == "aufhaenger" and sum(1 for c in self.calls if c[0] == "aufhaenger") == 1:
                 raise RuntimeError("simulierter Ausfall mit sk-ant-geheim")
             return SimpleNamespace(
                 content=[SimpleNamespace(type="text", text="Zweiter Kandidat funktioniert")]
@@ -287,8 +296,14 @@ def test_one_failed_starter_yields_visible_partial_report_and_continues(tmp_path
     )
     assert conn.execute("SELECT COUNT(*) FROM generated_texts").fetchone()[0] == 11
     assert conn.execute("SELECT COUNT(*) FROM company_status").fetchone()[0] == 12
+    # Nur die Aufhänger-Versuche. Die Namenssuche schreibt seit ADR-0030 eigene
+    # Zeilen in dieselbe Tabelle; sie gehören zu einer anderen Frage und zählen
+    # weder in den Teilstatus noch hier.
     attempt_status = dict(
-        conn.execute("SELECT status, COUNT(*) FROM item_attempts GROUP BY status ORDER BY status")
+        conn.execute(
+            "SELECT status, COUNT(*) FROM item_attempts WHERE stufe = 'report' "
+            "GROUP BY status ORDER BY status"
+        )
     )
     assert attempt_status == {"retryable_error": 1, "success": 11}
     fehlertext = conn.execute(
@@ -341,12 +356,17 @@ def test_globaler_auth_fehler_stoppt_weitere_aufhaenger(tmp_path: Path) -> None:
             claude_adapter=adapter,
         )
 
-    assert len(adapter.calls) == 1
+    # Jede Stufe fragt höchstens einmal: Die Namenssuche hört nach der ersten
+    # Firma auf (ADR-0030), die Kennzahlen-Stufe reicht denselben Fehler weiter
+    # und beendet den Lauf. Zwölf Kandidaten ergeben trotzdem nicht zwölf
+    # Aufrufe je Stufe.
+    rollen = [rolle for rolle, _, _ in adapter.calls]
+    assert rollen == ["enrich", "kennzahlen"]
     assert not list((tmp_path / "berichte").glob("*.xlsx"))
-    attempt = conn.execute(
-        "SELECT status, fehlerklasse FROM item_attempts ORDER BY id DESC LIMIT 1"
-    ).fetchone()
-    assert tuple(attempt) == ("permanent_error", "auth_fatal")
+    fehlversuche = conn.execute(
+        "SELECT DISTINCT status, fehlerklasse FROM item_attempts"
+    ).fetchall()
+    assert [tuple(zeile) for zeile in fehlversuche] == [("permanent_error", "auth_fatal")]
 
 
 def test_finalisierung_aktualisiert_reportstatus_und_laufende(tmp_path: Path) -> None:
@@ -979,21 +999,30 @@ def _lege_kontakt(
     conn.commit()
 
 
-def test_ein_kontakt_aus_meldung_a_erscheint_nicht_bei_meldung_b(tmp_path: Path) -> None:
-    """Ein Name neben dem falschen Anlass ist eine falsche Aussage über einen Menschen.
+def test_ein_kontakt_aus_meldung_a_nennt_bei_meldung_b_seine_herkunft(tmp_path: Path) -> None:
+    """Ein Name neben einem anderen Anlass muss seine Herkunft mitbringen.
 
-    Bis zum 16.08.2026 fiel die Funktion auf „irgendein Kontakt dieser Firma"
-    zurück: Der im Juli genannte CFO stand neben einem November-Kandidaten zu
-    einem anderen Ereignis, mit einem Quellenlink, der das nicht stützt. Am
-    Telefon würde nach jemandem gefragt, der damit nichts zu tun hat.
+    Bis zum 16.08.2026 fiel die Funktion wortlos auf „irgendein Kontakt dieser
+    Firma" zurück: Der im Juli genannte CFO stand neben einem November-Kandidaten
+    zu einem anderen Ereignis, mit einem Quellenlink, der das nicht stützt. Am
+    Telefon wurde nach jemandem gefragt, der damit nichts zu tun hatte.
+
+    Seit ADR-0030 wird für jede Zeile gesucht und ein Name 180 Tage gehalten.
+    Ihn dann zu verschweigen, weil die Meldung aus einem anderen Monat stammt,
+    wäre die zweite Hälfte desselben Fehlers — die Mappe behauptete „kein Name
+    im Artikeltext“, obwohl einer vorliegt. Also: zeigen, aber mit Datum.
     """
     conn = connect(tmp_path / "scanner.db")
     init_schema(conn)
     company_id, fund_a, fund_b = _kontakt_umfeld(conn)
     _lege_kontakt(conn, company_id, fund_a, "Juli Person", "2099-01-01")
 
+    # Bei der eigenen Meldung steht der Name ohne Zusatz.
     assert report._ansprechpartner(conn, company_id, fund_a)[0] == "Juli Person"
-    assert report._ansprechpartner(conn, company_id, fund_b) == ("", "")
+    # Bei der anderen steht er mit dem Monat, in dem er genannt wurde.
+    name, rolle = report._ansprechpartner(conn, company_id, fund_b)
+    assert name == "Juli Person (genannt in einer Meldung vom 07/2026)"
+    assert rolle == "Geschäftsführer"
 
 
 def test_ein_abgelaufener_kontakt_wird_nicht_ausgegeben(tmp_path: Path) -> None:
@@ -1022,3 +1051,79 @@ def test_ein_kontakt_ohne_loeschdatum_wird_nicht_ausgegeben(tmp_path: Path) -> N
     _lege_kontakt(conn, company_id, fund_a, "Ohne Datum", None)
 
     assert report._ansprechpartner(conn, company_id, fund_a) == ("", "")
+
+
+def test_an_approved_row_survives_a_newer_finding_of_the_same_company(tmp_path: Path) -> None:
+    """ADR-0031: Freigegeben heisst, die Zeile bleibt — auch neben dem Nachfolger.
+
+    Bis zum 13.09.2026 gewann bei zwei Meldungen zu einem Vorgang die stärkere,
+    und die andere verschwand. Hatte der Leser die schwächere freigegeben und
+    mit einer Notiz versehen, war beides in der Woche weg, in der eine neue
+    Meldung zur selben Firma eintraf — ohne Hinweis, dass es sie je gab.
+    """
+    conn = connect(tmp_path / "scanner.db")
+    init_schema(conn)
+    run_id = _seed(conn)
+    zeile = conn.execute(
+        "SELECT id, finding_id FROM assessments ORDER BY konfidenz ASC LIMIT 1"
+    ).fetchone()
+    alt_assessment, alt_finding = int(zeile["id"]), int(zeile["finding_id"])
+    company_id = conn.execute(
+        "SELECT company_id FROM findings WHERE id = ?", (alt_finding,)
+    ).fetchone()[0]
+    firma = conn.execute("SELECT name FROM companies WHERE id = ?", (company_id,)).fetchone()[0]
+    # Die neue, stärkere Meldung zur selben Firma.
+    neues_finding = conn.execute(
+        """INSERT INTO findings
+           (company_id, titel, quelle_url, quelle_domain, roh_text, url_hash,
+            inhalt_hash, gefunden_am, anlassart, run_id)
+           VALUES (?, 'Neue Meldung zur selben Firma', 'https://example.com/neu',
+                   'example.com', 'Beleg im Volltext', 'url-neu', 'inhalt-neu', ?,
+                   'reorganisation', ?)""",
+        (company_id, date.today().isoformat(), run_id),
+    ).lastrowid
+    assert neues_finding is not None
+    conn.execute(
+        """INSERT INTO assessments
+           (finding_id, stufe, ergebnis, kategorie, konfidenz, begruendung,
+            belegzitat, belegzitat_geprueft, modell, prompt_version,
+            anlassart, firma_name, firma_status, bewertet_am, run_id)
+           VALUES (?, 'classify', 'zielsignal', 'ANBAHNUNG', 0.99, 'Begründung',
+                   'Beleg im Volltext', 1, 'test-model', 'classify@neu',
+                   'reorganisation', ?, 'geklaert', '2026-08-06', ?)""",
+        (neues_finding, firma, run_id),
+    )
+    conn.execute(
+        """INSERT INTO review_decisions
+           (assessment_id, entscheidung, begruendung, entschieden_von, entschieden_am)
+           VALUES (?, 'freigegeben', 'Lohnt einen Anruf', 'Test', '2026-08-06')""",
+        (alt_assessment,),
+    )
+    conn.commit()
+
+    pfad = report.run(
+        conn, run_id, berichte_dir=tmp_path / "behalten", claude_adapter=FakeAdapter()
+    )
+
+    blatt = load_workbook(pfad, data_only=False)["Kandidaten"]
+    kopf = [zelle.value for zelle in blatt[2]]
+    spalte_firma = kopf.index("Unternehmen") + 1
+    spalte_behalten = kopf.index("Behalten") + 1
+    spalte_nummer = kopf.index("Fund-Nr.") + 1
+    zeilen = [
+        (
+            str(blatt.cell(z, spalte_firma).value or ""),
+            str(blatt.cell(z, spalte_behalten).value or ""),
+            int(str(blatt.cell(z, spalte_nummer).value or 0)),
+        )
+        for z in range(3, blatt.max_row + 1)
+    ]
+
+    # Beide Meldungen der Firma stehen im Blatt, nicht nur die stärkere.
+    dieser_firma = [zeile for zeile in zeilen if zeile[0] == firma]
+    assert len(dieser_firma) == 2
+    assert {nummer for _, _, nummer in dieser_firma} == {alt_finding, neues_finding}
+    # Und man sieht, welche davon steht, weil sie freigegeben wurde.
+    behalten_spalte = {nummer: wert for _, wert, nummer in dieser_firma}
+    assert behalten_spalte[alt_finding] == "ja"
+    assert behalten_spalte[neues_finding] == ""

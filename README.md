@@ -1,4 +1,4 @@
-# Transformation Signal Scanner
+# Transformations-Radar
 
 Wöchentlicher Lauf, der öffentlich zugängliche Quellen nach Unternehmen durchsucht, die vor,
 in oder nach einer Transformation stehen — geprüft gegen ein inhaltliches Kernkriterium und
@@ -111,8 +111,8 @@ uv run scanner vertrieb <nr> <status>             # beobachteten Vertriebsausgan
 uv run scanner run              # alle Stufen nacheinander
 uv run scanner run --resume 7   # unvollständigen Lauf 7 ohne neuen Kostentopf fortsetzen
 
-# Ansprechpartner — nie Teil von `run`, immer auf ausdrücklichen Abruf (ADR-0007)
-uv run scanner ansprechpartner --aus-excel        # die in der Excel mit "ja" markierten Firmen
+# Ansprechpartner — seit ADR-0030 Teil von `run`, für jede Zeile des Kandidatenblatts.
+# Diese Befehle bleiben für den Einzelfall:
 uv run scanner ansprechpartner --top 10           # die obersten Kandidaten der Rangfolge
 uv run scanner ansprechpartner "<Firma>"          # eine einzelne Firma
 
@@ -190,8 +190,11 @@ schreibt eine in sich geschlossene Datei — und braucht kein zusätzliches Prog
 ## Datenschutz
 
 Das System verarbeitet personenbezogene Daten (Namen von Führungskräften aus öffentlich
-zugänglichen Quellen). Siehe [PRIVACY.md](PRIVACY.md) und
-[ADR-0007](docs/adr/ADR-0007-kontaktermittlung-als-eigene-spaete-stufe.md).
+zugänglichen Quellen). Siehe [PRIVACY.md](PRIVACY.md),
+[ADR-0007](docs/adr/ADR-0007-kontaktermittlung-als-eigene-spaete-stufe.md) und
+[ADR-0030](docs/adr/ADR-0030-ansprechpartner-fuer-alle-kandidaten.md), das ADR-0007 umkehrt:
+Namen entstehen seit dem 13.09.2026 für jede Zeile der Kandidatenliste, nicht mehr nur auf
+Abruf.
 
 Die Datenbank und die erzeugten Berichte sind aus dem Repo ausgeschlossen. Der aktuelle Code ist
 ein **Pilot**, kein freigegebener Produktivbetrieb: Er speichert Quellvolltexte für die mechanische

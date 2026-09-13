@@ -1,0 +1,127 @@
+# Ansprechpartner von der Firmenwebsite (ADR-0032)
+#
+# Zweite Quelle für `scanner/enrich.py`. Sie greift NUR, wenn der Artikeltext
+# niemanden nennt — das ist der Normalfall: Gemessen am 13.09.2026 nannte die
+# Meldung bei 61 von 74 Kandidatenzeilen keine Person.
+#
+# Die Reihenfolge ist Absicht und keine Optimierung. Der Artikel trägt den
+# Anlass; wer dort steht, gehört zur Sache. Wer auf der Website steht, gehört
+# zur Firma. Das Erste ist die bessere Auskunft, das Zweite die einzige, wenn
+# es das Erste nicht gibt.
+
+aktiv: true
+
+# ------------------------------------------------------------ Rechtsprüfung
+#
+# Vor dem ersten Lesen einer Domain prüft das Programm selbst, ob es darf.
+# Ergebnis der Stichprobe vom 13.09.2026 über acht Unternehmen der laufenden
+# Liste: keine einzige sperrt ClaudeBot oder erklärt einen Nutzungsvorbehalt
+# nach § 44b UrhG in der robots.txt; eine von acht erklärt ihn im Impressum als
+# Fliesstext. Vollständiger Befund: berichte/personensuche-rechtspruefung-2026-09-13.json
+pruefung:
+  # Wie lange ein Prüfergebnis gilt, bevor es neu erhoben wird. Ein Vorbehalt
+  # kann nachträglich erklärt werden; eine Prüfung von vor einem Jahr ist keine.
+  gueltig_tage: 90
+
+  # Ein Vorbehalt, der NUR im Fliesstext von Impressum oder AGB steht, ist nach
+  # dem Urteil des OLG Hamburg vom 10.12.2025 (5 U 104/24) wahrscheinlich
+  # unwirksam, weil § 44b Abs. 3 UrhG ihn maschinenlesbar verlangt.
+  #
+  # `true` heisst trotzdem: Wir halten uns daran. Der erkennbare Wille eines
+  # Unternehmens ist es nicht wert, für einen einzelnen Namen bestritten zu
+  # werden — und im Streitfall müsste der Betreiber das erklären, nicht der
+  # Programmierer. Kosten dieser Vorsicht laut Stichprobe: eine von acht Firmen.
+  vorbehalt_im_rechtstext_beachten: true
+
+# ---------------------------------------------------------------- Die Seiten
+#
+# Gelesen wird, wo ein Unternehmen seine Leitung aus eigenem Antrieb vorstellt.
+seiten:
+  # Der Reihe nach probiert, bis genug gefunden ist. Deutsch und englisch,
+  # weil beide Schreibweisen im Mittelstand vorkommen.
+  pfade:
+    - /ueber-uns
+    - /unternehmen
+    - /unternehmen/management
+    - /ueber-uns/management
+    - /geschaeftsleitung
+    - /management
+    - /team
+    - /ansprechpartner
+    - /kontakt
+    - /de/ueber-uns
+    - /de/unternehmen
+    - /en/company/about-us
+    - /about-us
+    - /company
+
+  # Zusätzlich werden Verweise auf der Startseite verfolgt, deren Text eines
+  # dieser Wörter enthält. Deckt die Häuser ab, die eigenen Pfaden folgen.
+  link_stichworte:
+    - über uns
+    - ueber uns
+    - unternehmen
+    - management
+    - geschäftsleitung
+    - geschaeftsleitung
+    - ansprechpartner
+    - about us
+    - our team
+
+  # Höchstens so viele Seiten je Firma. Begrenzt sowohl die Last beim
+  # Unternehmen als auch die Menge, die an das Modell geht.
+  max_seiten: 4
+
+  # Zeichen je Seite, die an das Modell gehen — NICHT die ersten so vielen
+  # Zeichen der Seite, sondern die Stellen, an denen eine Leitungsfunktion
+  # vorkommt, mit Umfeld.
+  #
+  # Beobachtet am 13.09.2026 an hengst.com: Die „Über uns"-Seite hat 195.565
+  # Zeichen Text, und der Name der Leitung steht bei Zeichen 193.045 — im
+  # Fussbereich, wie auf vielen Firmenseiten. Ein Schnitt nach den ersten 6.000
+  # Zeichen hätte dort nie etwas gefunden und trotzdem jedes Mal bezahlt.
+  max_zeichen: 6000
+
+  # Zeichen um jede Fundstelle herum, die in den Auszug wandern.
+  fenster_zeichen: 500
+
+  # Obergrenze für den Rohtext einer Seite, bevor überhaupt gesucht wird. Schutz
+  # gegen eine Seite, die ein halbes Buch ist — nicht gegen Kosten, denn dieser
+  # Text geht nie an das Modell.
+  max_zeichen_seite: 400000
+
+# ------------------------------------------------------- Was nie gelesen wird
+ausgeschlossen:
+  # Pfade. Impressumsseiten sind gesperrt, obwohl dort fast immer ein Name
+  # steht: Die Datenschutzkonferenz wertet Impressumsdaten als unter
+  # gesetzlicher Pflicht veröffentlicht, nicht als freiwillig bereitgestellt
+  # (Orientierungshilfe Direktwerbung, Abschnitt 4.2). Als Grundlage für eine
+  # Ansprache taugen sie deshalb nicht.
+  pfad_teile:
+    - impressum
+    - imprint
+    - legal-notice
+    - legal_notice
+    - mentions-legales
+    - datenschutz
+    - privacy
+
+  # Domains, die nie gelesen werden, auch wenn eine Suche dorthin führt. Ihre
+  # Nutzungsbedingungen untersagen maschinelles Auslesen (CLAUDE.md, ADR-0015).
+  domains:
+    - linkedin.com
+    - xing.com
+    - kununu.com
+    - glassdoor.de
+    - glassdoor.com
+    - facebook.com
+    - instagram.com
+    - x.com
+    - twitter.com
+    # Register- und Auskunftsdienste. Sie bündeln Personendaten gewerblich —
+    # etwas anderes als die Selbstdarstellung eines Unternehmens.
+    - northdata.de
+    - companyhouse.de
+    - creditreform.de
+    - unternehmen24.info
+    - wer-zu-wem.de

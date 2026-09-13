@@ -34,16 +34,6 @@ from typing import Any
 from openpyxl import load_workbook
 
 from scanner.claude import lade_yaml
-
-# The four names taken from enrich.py are borrowed rather than copied: they
-# locate the header row and the columns of exactly the same sheet, and a second
-# copy would drift the first time the workbook layout changes.
-from scanner.enrich import (
-    ExcelNichtLesbar,
-    _juengster_bericht,
-    _kopfzeile_finden,
-    _spalten_nach_kopf,
-)
 from scanner.entscheiden import (
     ALLOWED_DECISIONS,
     ALLOWED_OUTCOMES,
@@ -61,6 +51,47 @@ SPALTE_NOTIZ = "Ihre Notiz"
 # What the report writes into the decision column when no decision exists. Read
 # back it means "nothing said", not a decision of its own.
 KEINE_ENTSCHEIDUNG = "offen"
+
+
+# Die Mappe lesen: Datei finden, Kopfzeile finden, Spalten nach Überschrift
+# auflösen. Bis zum 13.09.2026 lagen diese vier Namen in `enrich`, weil die
+# Namenssuche in dieselbe Datei zurückschrieb. Seit ADR-0030 tut sie das nicht
+# mehr — die Mappe ist nur noch hier Eingabe, also gehören sie hierher.
+class ExcelNichtLesbar(RuntimeError):
+    """Raised when the workbook cannot be used as input — with a fixable reason."""
+
+
+def _juengster_bericht(berichte_dir: Path) -> Path:
+    """The most recently written workbook in berichte/."""
+    dateien = [p for p in berichte_dir.glob("*.xlsx") if not p.name.startswith("~$")]
+    if not dateien:
+        raise ExcelNichtLesbar(
+            f"In {berichte_dir} liegt keine Excel-Datei. Zuerst einen Lauf ausführen."
+        )
+    return max(dateien, key=lambda p: p.stat().st_mtime)
+
+
+def _kopfzeile_finden(ws: Any) -> int:
+    """Row number of the header, located by its content rather than by position.
+
+    The header sits in row 2 normally and in row 3 when the partial-result
+    banner is present. Hard-coding either one means the command works until the
+    first incomplete run and then silently reads the wrong row.
+    """
+    for zeile in range(1, 6):
+        if str(ws.cell(zeile, 1).value or "").strip() == "Rang":
+            return zeile
+    raise ExcelNichtLesbar(
+        "Im Blatt 'Kandidaten' wurde keine Kopfzeile mit 'Rang' gefunden. "
+        "Stammt die Datei aus diesem Programm?"
+    )
+
+
+def _spalten_nach_kopf(ws: Any, kopfzeile: int) -> dict[str, int]:
+    """{header text: column number}. Never a fixed letter — columns move."""
+    return {
+        str(zelle.value).strip(): zelle.column for zelle in ws[kopfzeile] if zelle.value is not None
+    }
 
 
 @dataclass(frozen=True)

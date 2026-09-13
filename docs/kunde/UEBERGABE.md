@@ -1,4 +1,4 @@
-# Übergabe des Transformation Signal Scanners
+# Übergabe des Transformations-Radars
 
 Stand: 15.08.2026 · Für Leadership Choices GmbH
 
@@ -104,7 +104,7 @@ Alles läuft über eine Kommandozeile. Fünf Befehle genügen im Alltag:
 
 ```bash
 uv run scanner run                            # der wöchentliche Durchlauf
-uv run scanner ansprechpartner --aus-excel    # Namen für die angekreuzten Firmen
+uv run scanner ansprechpartner "<Firma>"      # Name für eine einzelne Firma nachholen
 uv run scanner ansprechpartner --top 10       # Namen für die obersten Kandidaten
 uv run scanner report                         # Excel neu erzeugen
 uv run scanner entscheiden <Nr> freigegeben   # siehe Hinweis unter der Tabelle
@@ -141,14 +141,21 @@ Bereits bewertete Meldungen werden nicht erneut bezahlt.
 ### Der übliche Ablauf
 
 1. `uv run scanner run` — der Durchlauf erzeugt die Excel unter `berichte/`.
+   Die Ansprechpartner stehen schon drin: Seit dem 13.09.2026 wird für **jede
+   Zeile** der Liste gesucht, nicht mehr nur für die obersten zehn.
 2. Die Datei öffnen und durchsehen.
-3. In der dritten Spalte **„Person gesucht?"** bei jeder Firma, zu der Sie den
-   Ansprechpartner brauchen, **„ja"** auswählen.
+3. Bei den Fällen, die Sie weiterverfolgen wollen, in der Spalte **„Ihre
+   Entscheidung"** **„freigegeben"** auswählen. Diese Zeilen bleiben dann in
+   jeder weiteren Liste stehen, auch wenn zur selben Firma eine neuere Meldung
+   dazukommt. Sie erkennen sie an der Spalte **„Behalten"**.
 4. Datei **speichern und schließen**. Das ist wichtig — solange Excel sie
-   geöffnet hält, kann das Programm nicht hineinschreiben und sagt Ihnen das.
-5. `uv run scanner ansprechpartner --aus-excel` — die Namen stehen danach in
-   derselben Zeile derselben Datei. Alles, was Sie sonst eingetragen haben,
-   bleibt unverändert stehen.
+   geöffnet hält, kann der nächste Lauf Ihre Eintragungen nicht lesen.
+
+In der Spalte **„Ansprechpartner"** kann dreierlei stehen. Ein Name ohne Zusatz
+stammt aus der Meldung selbst. Ein Name mit **„(Firmenwebsite, Stand …)"** stammt
+von der Unternehmensseite — er passt zur Firma, aber nicht unbedingt zu diesem
+Anlass. **„kein Name im Artikeltext"** heißt: gesucht und nichts gefunden, weder
+in der Meldung noch auf der Website. Hier müssen Sie selbst schauen.
 
 ### Ihre Eintragungen bleiben erhalten
 
@@ -179,9 +186,9 @@ Stimmt etwas nicht — eine unbekannte Firma, ein Wort, das nicht ins Auswahlmen
 gehört —, sagt die nächste Zeile, welche Excel-Zeile gemeint ist und warum sie
 übergangen wurde. Der Bericht entsteht in jedem Fall.
 
-**Eine Ausnahme:** Die Spalte **„Person gesucht?"** wird nicht übernommen. Ihr
-Zustand ergibt sich daraus, ob schon ein Name ermittelt wurde. Ein „ja", auf das
-kein `ansprechpartner`-Abruf folgte, ist beim nächsten Bericht wieder leer.
+**Eine Ausnahme:** Die Spalte **„Behalten"** wird nicht übernommen, weil sie
+keine Eingabe ist. Sie zeigt nur an, dass Sie diese Zeile in „Ihre Entscheidung"
+auf „freigegeben" gesetzt haben — dort wird gesteuert, hier wird angezeigt.
 
 ### Wenn etwas schiefgeht
 
@@ -219,23 +226,22 @@ dann und trägt ihn in dieselbe Zeile ein.
 müssen Sie selbst nachsehen. Eine leere Zelle bekommen Sie nicht; Sie sehen
 immer, ob gefragt wurde und was dabei herauskam.
 
-**Warum nicht einfach alle Namen auf Vorrat?** Wer einen Namen speichert, muss
-die betreffende Person nach Art. 14 DSGVO binnen eines Monats darüber
-informieren — oder spätestens beim ersten Kontakt, je nachdem, was zuerst
-eintritt. Bei zehn Namen für zehn geplante Anrufe geschieht das im Gespräch.
-Bei 133 Namen für zehn Anrufe müssten 123 Menschen angeschrieben werden, mit
-denen niemand sprechen will.
+**Was Sie dabei übernehmen.** Wer einen Namen speichert, muss die betreffende
+Person nach Art. 14 DSGVO binnen eines Monats darüber informieren — oder
+spätestens beim ersten Kontakt, je nachdem, was zuerst eintritt. Seit dem
+13.09.2026 wird für jede Zeile der Kandidatenliste gesucht; das sind rund 25 bis
+30 neue Namen je Woche. Für jeden einzelnen gilt diese Pflicht, auch wenn der
+Anruf nie stattfindet. Das ist Ihre Entscheidung vom 13.09.2026, festgehalten in
+`PRIVACY.md` und ADR-0030.
 
-Daraus folgen zwei Grenzen, die das Programm selbst durchsetzt:
+Zwei Grenzen setzt das Programm selbst durch:
 
-- **Jeder Name löscht sich nach 30 Tagen von selbst.** Das Datum steht bei
+- **Gesucht wird nur für die Kandidatenliste.** Was es nicht in das Blatt
+  „Kandidaten" schafft, erzeugt keinen Datensatz.
+- **Jeder Name löscht sich nach 180 Tagen von selbst.** Das Datum steht bei
   jedem Namen einzeln in der Datenbank und wird bei jedem Abruf geprüft, nicht
   bei Gelegenheit. Eine spätere Änderung dieser Zahl verlängert die
   Aufbewahrung bereits gespeicherter Namen nicht.
-- **Eine Mengenbegrenzung gibt es nicht.** Sie entscheiden, wie viele Gespräche
-  Sie in einer Woche vorbereiten. Zu bedenken ist dabei: Für jeden gespeicherten
-  Namen entsteht die Informationspflicht nach Art. 14 DSGVO auch dann, wenn der
-  Anruf am Ende nicht stattfindet.
 
 Mit `uv run scanner kontakte-loeschen "<Firma>"` schaffen Sie sofort Platz.
 
@@ -303,8 +309,8 @@ und die Prüfung, ob eine Datenschutz-Folgenabschätzung nach Art. 35 nötig ist
 
 **Drittens: die Löschfristen — gebaut, aber von Ihnen zu bestätigen.** Seit dem
 16.08.2026 löscht das System selbständig: Artikeltexte samt der daraus
-stammenden Zitate und Gesprächsaufhänger nach 180 Tagen, Ansprechpartner nach
-30 Tagen. Die Widerspruchs-Sperrliste bleibt dauerhaft, sonst würde jeder
+stammenden Zitate und Gesprächsaufhänger nach 180 Tagen, Ansprechpartner
+ebenfalls nach 180 Tagen (seit dem 13.09.2026, vorher 30). Die Widerspruchs-Sperrliste bleibt dauerhaft, sonst würde jeder
 Widerspruch nach kurzer Zeit wirkungslos.
 
 Die Löschung läuft als erster Schritt jedes Durchlaufs und wird protokolliert,

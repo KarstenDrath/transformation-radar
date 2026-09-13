@@ -533,23 +533,6 @@ def _kontakt_befehl(conn: sqlite3.Connection, args: argparse.Namespace) -> int:
         )
         return 0
 
-    if args.aus_excel is not None:
-        run_id = _neuen_lauf_anlegen(conn, "enrich")
-        ergebnis = enrich.aus_excel(conn, run_id, Path(args.aus_excel) if args.aus_excel else None)
-        kosten = conn.execute("SELECT kosten_usd FROM runs WHERE id = ?", (run_id,)).fetchone()[0]
-        _lauf_beenden(conn, run_id, status="completed")
-        if ergebnis.get("markiert"):
-            print(f"  Kosten: {float(kosten):.4f} USD")
-            print(
-                f"  Gespeichert bis {enrich.aufbewahrung_tage()} Tage ab heute, "
-                "danach automatisch gelöscht."
-            )
-            print(
-                "  Beim Anruf ist nach Art. 14 DSGVO über Herkunft, Zweck und "
-                "Widerspruchsrecht zu informieren — der Wortlaut steht im Blatt 'Legende'."
-            )
-        return 0
-
     if args.top is not None:
         return _ansprechpartner_sammeln(conn, args)
 
@@ -1028,20 +1011,6 @@ def _parser() -> argparse.ArgumentParser:
         help="Firmenname wie in der Excel-Spalte 'Unternehmen'. Entfällt bei --top.",
     )
     kontakt_parser.add_argument(
-        "--aus-excel",
-        dest="aus_excel",
-        nargs="?",
-        const="",  # leer = "nimm die jüngste Datei in berichte/"
-        default=None,
-        metavar="DATEI",
-        help=(
-            "Liest die mit „ja“ markierten Zeilen aus der Spalte 'Person gesucht?' "
-            "der Excel, ermittelt für diese Firmen die Ansprechpartner und trägt sie "
-            "in dieselbe Zeile ein. Ohne Angabe wird die jüngste Datei in berichte/ "
-            "genommen. Die Datei muss geschlossen sein."
-        ),
-    )
-    kontakt_parser.add_argument(
         "--top",
         type=int,
         nargs="?",
@@ -1128,10 +1097,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.befehl in {"ansprechpartner", "kontakte-loeschen", "kontakt-sperren"}:
         try:
             return _kontakt_befehl(conn, args)
-        except (enrich.KeineFirmeGefunden, enrich.ExcelNichtLesbar) as fehler:
-            # Beide Fälle sind vom Bediener behebbar — falsche Schreibweise,
-            # noch geöffnete Datei, veraltete Mappe. Sie verdienen einen Satz,
-            # der sagt was zu tun ist, keinen Programmabsturz mit Stapelspur.
+        except enrich.KeineFirmeGefunden as fehler:
+            # Vom Bediener behebbar — meist eine andere Schreibweise des
+            # Firmennamens. Das verdient einen Satz, der sagt was zu tun ist,
+            # keinen Programmabsturz mit Stapelspur.
             print(f"Fehler: {fehler}", file=sys.stderr)
             return 1
         finally:

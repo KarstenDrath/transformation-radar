@@ -1,4 +1,4 @@
-# Privacy / Datenschutz — Transformation Signal Scanner
+# Privacy / Datenschutz — Transformations-Radar
 
 Stand: 2026-08-06 · Verantwortlich für diese Fassung: SY&SH UG (HDS Hoffmann Digital Solutions)
 
@@ -18,11 +18,12 @@ KI-Anbieter. Das ist der aktuelle technische Stand, aber keine Begründung für 
 Produktivspeicherung; URL, Hash, minimale Belegstelle und eine begrenzte Aufbewahrungsfrist sind vor
 dem Produktivbetrieb gegeneinander abzuwägen.
 
-**2. Gezielt, als Ansprechpartner-Ermittlung auf Abruf.** Das Schema enthält dafür die getrennte
-Tabelle `contacts`. Seit dem 12.08.2026 existiert der Baustein `scanner/enrich.py`. Er läuft
-**ausschließlich auf ausdrücklichen Abruf** (`uv run scanner ansprechpartner <Firma>`) und ist
-**kein Teil von `scanner run`** — ein Name entsteht erst, wenn eine Person ihn für einen konkreten
-Anruf braucht. Einzelheiten und die vollständige Abwägung stehen im Abschnitt
+**2. Gezielt, als Ansprechpartner-Ermittlung für die Kandidatenliste.** Das Schema enthält dafür
+die getrennte Tabelle `contacts`. Seit dem 12.08.2026 existiert der Baustein
+`scanner/enrich.py`. Bis zum 13.09.2026 lief er ausschließlich auf ausdrücklichen Abruf; seit
+der Entscheidung des Verantwortlichen vom selben Tag (ADR-0030) ermittelt er Namen **für jede
+Zeile des Kandidatenblatts**, als Teil von `scanner run`. Was nicht in dieses Blatt kommt,
+erzeugt keinen Datensatz. Einzelheiten und die vollständige Abwägung stehen im Abschnitt
 „Ansprechpartner-Ermittlung" weiter unten.
 
 ## Datenkategorien
@@ -85,7 +86,7 @@ Leadership Choices GmbH als Verantwortlicher.**
 | Artikeltitel (`findings.titel`) | **bleibt erhalten** | — | wird nicht geleert — Begründung unten | Art. 5 Abs. 2 (Nachweis) |
 | Belegzitate und Begründungen (`assessments`) | 180 Tage | Erhebung des zugehörigen Artikels | Felder werden geleert | Art. 5 Abs. 1 lit. e |
 | Gesprächsaufhänger (`generated_texts`) | 180 Tage | Erhebung des zugehörigen Artikels | Text wird geleert | Art. 5 Abs. 1 lit. e |
-| Ansprechpartner (`contacts`) | 30 Tage, keine Mengengrenze | Tag der Ermittlung | Zeile wird gelöscht | Art. 5 Abs. 1 lit. e, Art. 17 |
+| Ansprechpartner (`contacts`) | 180 Tage, keine Mengengrenze | Tag der Ermittlung | Zeile wird gelöscht | Art. 5 Abs. 1 lit. e, Art. 17 |
 | **Widerspruchs-Sperrliste** (`contact_sperren`) | **unbefristet** | — | **wird nie gelöscht** | Art. 21 Abs. 3 i. V. m. Art. 17 Abs. 3 lit. b |
 | Firmenstammdaten (`companies`) | unbefristet | — | kein Personenbezug¹ | — |
 | Betriebsprotokolle (`runs`, `stage_attempts`, `loeschlaeufe`) | unbefristet | — | kein Personenbezug | Art. 5 Abs. 2 (Nachweis) |
@@ -198,9 +199,10 @@ Ergänzt am 12.08.2026, dokumentiert nach Art. 5 Abs. 2 DSGVO. **Verantwortliche
 Choices** (Arbeitsannahme, schriftlich zu bestätigen — siehe „Offene
 Punkte").
 
-**Im Klartext: Ein Name wird erst ermittelt, wenn jemand tatsächlich anrufen will. Er stammt
-ausschließlich aus dem Presseartikel, der ohnehin schon in der Datenbank liegt, wird nach
-30 Tagen gelöscht, und ein Widerspruch wirkt sofort und dauerhaft.**
+**Im Klartext: Für jede Firma, die es in die wöchentliche Kandidatenliste schafft, wird ein
+Ansprechpartner ermittelt. Der Name stammt ausschließlich aus dem Presseartikel, der ohnehin
+schon in der Datenbank liegt, wird nach 180 Tagen gelöscht, und ein Widerspruch wirkt sofort
+und dauerhaft.**
 
 ### Berechtigtes Interesse
 
@@ -213,8 +215,20 @@ allein (EDPB Guidelines 1/2024, Rn. 110–112).
 
 Eine geschäftliche Ansprache ohne Ansprechpartner läuft ins Leere. Verarbeitet wird **nur die
 Person, die im selben Artikel steht, der den Anlass trägt** — nicht die Belegschaft, nicht das
-Umfeld, keine Kontaktdaten. Und **nur auf Abruf**, also ausschließlich für Personen, die
-tatsächlich angesprochen werden sollen.
+Umfeld, keine Kontaktdaten. Und **nur für die Kandidatenliste**, also ausschließlich für
+Unternehmen, die ein Mensch in derselben Woche vor sich hat. Was nicht in die Liste kommt,
+erzeugt keinen Datensatz.
+
+**Zwei Quellen seit dem 13.09.2026 (ADR-0032), in dieser Reihenfolge:** der Artikeltext, der
+auch den Anlass trägt — und wenn dieser niemanden nennt, die Website des Unternehmens selbst,
+begrenzt auf die Seiten, auf denen es seine Leitung aus eigenem Antrieb vorstellt. Vor dem
+ersten Lesen prüft das Programm robots.txt und Rechtstexte der Domain; ein Nutzungsvorbehalt
+nach § 44b UrhG wird beachtet, auch wenn er nur im Fliesstext steht und nach dem Urteil des
+OLG Hamburg vom 10.12.2025 (5 U 104/24) wahrscheinlich unwirksam wäre. **Nie gelesen werden**
+das Impressum (Pflichtangabe, keine freiwillige Bereitstellung — Datenschutzkonferenz,
+Orientierungshilfe Direktwerbung, Abschnitt 4.2), berufliche Netzwerke, Bewertungsportale und
+Auskunfteien. Woher ein Name stammt, steht an ihm: `contacts.herkunft`, in der Mappe sichtbar
+als „Firmenwebsite, Stand TT.MM.JJJJ".
 
 ### Abwägung mit den Interessen der betroffenen Person
 
@@ -227,7 +241,7 @@ Quellen. Der Score bewertet das Unternehmen, nie den Menschen.
 EDPB rechnet sie nicht damit, dass ein fremdes Unternehmen ihre Daten weiterverarbeitet, selbst
 wenn die Quelle öffentlich ist.
 
-**Ausgleich:** Speicherung nur auf Abruf · Löschfrist 30 Tage, als absolutes Datum je
+**Ausgleich:** Speicherung begrenzt auf die Kandidatenliste · Löschfrist 180 Tage, als absolutes Datum je
 Datensatz · Information nach Art. 14 bei der ersten Ansprache · Widerspruch wirkt sofort und
 dauerhaft über eine Sperrliste · kein Kanal außer dem Telefon, für den die mutmaßliche
 Einwilligung nach § 7 Abs. 2 Nr. 1 UWG im Einzelfall geprüft wird.
@@ -237,14 +251,23 @@ begrenzte das Programm den Bestand zusätzlich auf 25 gleichzeitig gespeicherte 
 Deckelung ist entfallen. Wer den Vertrieb führt, entscheidet, wie viele Gespräche er in einer
 Woche vorbereitet — eine feste Zahl im Programm kann das nicht besser wissen.
 
-**Was den Bestand seitdem begrenzt, ist allein die Frist**, und sie tut es wirksam: Jeder Name
-trägt sein Löschdatum als festes Datum in der eigenen Zeile. Es wird nicht aus der Konfiguration
-neu berechnet, also verlängert eine spätere Änderung die Aufbewahrung bereits gespeicherter Namen
-nicht rückwirkend. Bei wöchentlichem Abruf von zwanzig Namen liegen im Mittel rund achtzig
-gleichzeitig vor, jeder höchstens dreißig Tage.
+**Was den Bestand begrenzt, sind die Kandidatenliste und die Frist.** Jeder Name trägt sein
+Löschdatum als festes Datum in der eigenen Zeile. Es wird nicht aus der Konfiguration neu
+berechnet, also verlängert eine spätere Änderung die Aufbewahrung bereits gespeicherter Namen
+nicht rückwirkend — eine Ausnahme davon ist nur durch eine ausdrückliche Entscheidung möglich
+und unten dokumentiert.
 
-**Die Folge, ehrlich benannt:** Je mehr Namen gleichzeitig gespeichert sind, desto mehr Personen
-sind betroffen, die am Ende nicht angerufen werden. Für sie entsteht die Informationspflicht nach
+**Zur Menge und zur Frist, geändert am 13.09.2026 auf Entscheidung des Verantwortlichen
+(ADR-0030):** Namen werden nicht mehr einzeln auf Abruf ermittelt, sondern für jede Zeile der
+Kandidatenliste, als Teil des Wochenlaufs. Die Frist steigt von 30 auf 180 Tage und läuft damit
+mit der Frist für Artikeltexte gleich; eine längere Frist hiesse, eine Person zu führen, deren
+Herkunftsbeleg bereits gelöscht ist. Die Löschdaten der am 13.09.2026 gespeicherten 72 Namen
+wurden einmalig auf diese Frist gehoben — ebenfalls auf ausdrückliche Anweisung, weil die
+absoluten Daten sonst unverändert geblieben wären. Grössenordnung seitdem: rund 25 bis 30 neue
+Namen je Woche bei einer Liste von etwa siebzig Kandidaten.
+
+**Die Folge, ehrlich benannt:** Mit der Umstellung vom 13.09.2026 sind erheblich mehr Personen
+betroffen, die am Ende nicht angerufen werden. Für sie entsteht die Informationspflicht nach
 Art. 14 DSGVO trotzdem — spätestens einen Monat nach Erhebung, unabhängig davon, ob je ein
 Gespräch stattfindet. Wer die Menge erhöht, erhöht damit die Zahl der Menschen, die zu
 informieren wären. Diese Abwägung liegt beim Verantwortlichen und ist hier festgehalten, damit

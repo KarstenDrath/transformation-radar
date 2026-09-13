@@ -138,7 +138,7 @@ def _blatt_schreiben(wb: Workbook, name: str, zeilen: list[sqlite3.Row]) -> int:
 def _uebersicht(wb: Workbook, db_pfad: Path, gezaehlt: dict[str, int]) -> None:
     """First sheet: what this file is, so it is readable without explanation."""
     ws = wb.create_sheet(title="Übersicht", index=0)
-    ws.append(["Datenbank-Einblick — Transformation Signal Scanner"])
+    ws.append(["Datenbank-Einblick — Transformations-Radar"])
     ws["A1"].font = Font(size=14, bold=True)
     ws.append([])
     ws.append(["Quelle", str(db_pfad)])

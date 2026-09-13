@@ -17,7 +17,7 @@ Set-Location $projekt
 
 Write-Host ''
 Write-Host '=====================================================' -ForegroundColor Cyan
-Write-Host ' Transformation Signal Scanner - Wochenlauf' -ForegroundColor Cyan
+Write-Host ' Transformations-Radar - Wochenlauf' -ForegroundColor Cyan
 Write-Host '=====================================================' -ForegroundColor Cyan
 Write-Host ''
 Write-Host " Ordner:  $projekt"

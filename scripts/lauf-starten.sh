@@ -14,7 +14,7 @@ cd "$PROJEKT"
 
 echo
 echo "====================================================="
-echo " Transformation Signal Scanner - Wochenlauf"
+echo " Transformations-Radar - Wochenlauf"
 echo "====================================================="
 echo
 echo " Ordner:  $PROJEKT"

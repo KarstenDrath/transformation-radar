@@ -1,15 +1,16 @@
-"""Ansprechpartner ermitteln — on demand, never as part of a run.
+"""Ansprechpartner ermitteln — for every row of the candidate sheet.
 
-This is the only stage that creates personal data on purpose, and the only one
-a scheduled run must never trigger. Three properties carry the legal case
-documented in PRIVACY.md and ADR-0007's addendum; none of them is decoration:
+This is the only stage that creates personal data on purpose. Three properties
+carry the legal case documented in PRIVACY.md; none of them is decoration:
 
-1. **On demand.** A name comes into existence when a human asks for it for a
-   specific call, not for every candidate on a list. Art. 14 GDPR requires the
-   data subject to be informed within one month of the data being obtained, or
-   at first contact, whichever comes first. Storing a hundred names to call ten
-   would mean writing to ninety people for no reason -- or breaching the duty
-   ninety times.
+1. **Bounded by the sheet.** Until 13.09.2026 a name came into existence only
+   when a human asked for it for one specific call (ADR-0007). The controller
+   replaced that bound with a wider one on 13.09.2026 (ADR-0030): every company
+   that occupies a row on the candidate sheet, and nothing beyond it. The duty
+   that made the narrow bound attractive has not gone away -- Art. 14 GDPR
+   requires the data subject to be informed within one month of the data being
+   obtained, or at first contact, whichever comes first -- it has been assumed
+   for the whole list by the controller, in writing, with a date.
 
 2. **From the article only.** The input is the raw text already in `findings`.
    No web access, no imprint (DSK Orientierungshilfe Direktwerbung 4.2: imprint
@@ -31,27 +32,33 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import sqlite3
-import tempfile
 import unicodedata
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from openpyxl import load_workbook
-
-from scanner import loeschen
+from scanner import firmenseite, loeschen
 from scanner.classify import (
     ClaudeCaller,
     _item_versuch_beenden,
     _item_versuch_starten,
     belegzitat_im_text,
 )
-from scanner.claude import ClaudeAdapter, ClaudeAufrufFehler, json_aus_antwort, lade_yaml
+from scanner.claude import (
+    BudgetUeberschritten,
+    ClaudeAdapter,
+    ClaudeAufrufFehler,
+    KonfigurationsFehler,
+    SchluesselFehlt,
+    json_aus_antwort,
+    lade_yaml,
+)
 
 PROMPTS_DIR = Path(__file__).resolve().parent.parent / "prompts"
 PROMPT_DATEI = "enrich_v1.md"
+PROMPT_DATEI_SEITE = "enrich_seite_v1.md"
 ROLLE = "enrich"
 STUFE = "enrich"
 
@@ -78,6 +85,11 @@ MAX_FUNDE_JE_FIRMA = 3
 # This number only keeps a single command from running away -- a mistyped
 # `--top 5000` would otherwise walk the whole database in one go.
 MAX_SAMMELABRUF = 500
+
+# Fehler, die jeden folgenden Aufruf genauso treffen: Schlüssel, Guthaben,
+# abgelehnte Anfrage. Dieselbe Liste wie in `classify` und im Aufhänger-Lauf --
+# sie steht an drei Stellen, weil sie dreimal dieselbe Bedeutung hat.
+FATALE_FEHLERKLASSEN = frozenset({"auth_fatal", "billing_fatal", "request_permanent"})
 
 
 def aufbewahrung_tage(config_dir: Path | None = None) -> int:
@@ -107,6 +119,24 @@ def aufbewahrung_tage(config_dir: Path | None = None) -> int:
     return tage
 
 
+@dataclass
+class Ergebnis:
+    """What the candidate pass did, in the terms the report needs.
+
+    `gesucht` carries company ids, not a count, and that is the point: the
+    report writes „kein Name im Artikeltext" into an empty cell, and that
+    sentence is only true for a company the search actually reached. A company
+    whose lookup failed -- no key, a provider hiccup -- must keep an empty cell
+    instead of a claim that the article names nobody.
+    """
+
+    namen: int = 0
+    ohne_namen: int = 0
+    fehler: int = 0
+    uebersprungen: bool = False
+    gesucht: set[int] = field(default_factory=set)
+
+
 class KeineFirmeGefunden(RuntimeError):
     """Raised when the requested company name matches nothing in the database."""
 
@@ -117,6 +147,20 @@ def lade_prompt(prompts_dir: Path | None = None) -> tuple[str, str]:
     text = pfad.read_text(encoding="utf-8")
     pruefsumme = hashlib.sha256(text.encode("utf-8")).hexdigest()[:8]
     return text, f"{PROMPT_DATEI}@{pruefsumme}"
+
+
+def lade_seiten_prompt(prompts_dir: Path | None = None) -> tuple[str, str]:
+    """Same checksum scheme, other text: a website is not a news item.
+
+    Two prompts rather than one with a branch, because the checksum is the
+    point (ADR-0004). A single prompt covering both sources would change its
+    checksum whenever either half is touched, and every stored name would look
+    as if it came from a different instruction than it did.
+    """
+    pfad = (prompts_dir or PROMPTS_DIR) / PROMPT_DATEI_SEITE
+    text = pfad.read_text(encoding="utf-8")
+    pruefsumme = hashlib.sha256(text.encode("utf-8")).hexdigest()[:8]
+    return text, f"{PROMPT_DATEI_SEITE}@{pruefsumme}"
 
 
 def ausgabeschema() -> dict[str, Any]:
@@ -393,7 +437,9 @@ def _schreibe_kontakt(
     conn: sqlite3.Connection,
     *,
     company_id: int,
-    finding_id: int,
+    # None für einen Namen von der Firmenseite: Er gehört zur Firma, nicht zu
+    # einer Meldung. Die Spalte bleibt leer, statt eine Herkunft zu behaupten.
+    finding_id: int | None,
     name: str,
     rolle: str,
     quelle_url: str,
@@ -401,6 +447,8 @@ def _schreibe_kontakt(
     modell: str,
     prompt_version: str,
     run_id: int,
+    herkunft: str = "artikel",
+    abgerufen_am: str | None = None,
     config_dir: Path | None = None,
 ) -> None:
     jetzt = datetime.now(UTC)
@@ -417,8 +465,8 @@ def _schreibe_kontakt(
         """INSERT INTO contacts
                (company_id, finding_id, name, name_normalisiert, rolle, quelle_url,
                 belegzitat, belegzitat_geprueft, modell, prompt_version,
-                loeschen_ab, run_id, ermittelt_am)
-           VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)""",
+                loeschen_ab, run_id, herkunft, abgerufen_am, ermittelt_am)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)""",
         (
             company_id,
             finding_id,
@@ -431,383 +479,259 @@ def _schreibe_kontakt(
             prompt_version,
             (jetzt + timedelta(days=tage)).date().isoformat(),
             run_id,
+            herkunft,
+            abgerufen_am,
             jetzt.isoformat(timespec="seconds"),
         ),
     )
     conn.commit()
 
 
-class ExcelNichtLesbar(RuntimeError):
-    """Raised when the workbook cannot be used as input — with a fixable reason."""
-
-
-def _juengster_bericht(berichte_dir: Path) -> Path:
-    """The most recently written workbook in berichte/."""
-    dateien = [p for p in berichte_dir.glob("*.xlsx") if not p.name.startswith("~$")]
-    if not dateien:
-        raise ExcelNichtLesbar(
-            f"In {berichte_dir} liegt keine Excel-Datei. Zuerst einen Lauf ausführen."
-        )
-    return max(dateien, key=lambda p: p.stat().st_mtime)
-
-
-def _pruefe_nicht_geoeffnet(pfad: Path) -> None:
-    """Refuse to touch a workbook Excel still has open.
-
-    Excel keeps a `~$name.xlsx` lock file alive while the document is open, and
-    it writes the whole file back on save. Editing underneath that would either
-    be overwritten seconds later or would discard what the reader just typed --
-    both silently. Better to stop with a sentence they can act on.
-    """
-    sperre = pfad.with_name(f"~${pfad.name}")
-    if sperre.exists():
-        raise ExcelNichtLesbar(
-            f"Die Datei {pfad.name} ist noch in Excel geöffnet. "
-            "Bitte speichern, schließen und den Befehl erneut ausführen."
-        )
-
-
-def _kopfzeile_finden(ws: Any) -> int:
-    """Row number of the header, located by its content rather than by position.
-
-    The header sits in row 2 normally and in row 3 when the partial-result
-    banner is present. Hard-coding either one means the command works until the
-    first incomplete run and then silently reads the wrong row.
-    """
-    for zeile in range(1, 6):
-        if str(ws.cell(zeile, 1).value or "").strip() == "Rang":
-            return zeile
-    raise ExcelNichtLesbar(
-        "Im Blatt 'Kandidaten' wurde keine Kopfzeile mit 'Rang' gefunden. "
-        "Stammt die Datei aus diesem Programm?"
-    )
-
-
-def _spalten_nach_kopf(ws: Any, kopfzeile: int) -> dict[str, int]:
-    """{header text: column number}. Never a fixed letter — columns move."""
-    return {
-        str(zelle.value).strip(): zelle.column for zelle in ws[kopfzeile] if zelle.value is not None
-    }
-
-
-def _dateizustand(pfad: Path) -> tuple[int, int]:
-    """Modification time in nanoseconds and size — the fingerprint of a version."""
-    zustand = pfad.stat()
-    return (zustand.st_mtime_ns, zustand.st_size)
-
-
-def _pruefe_unveraendert(pfad: Path, zustand_vorher: tuple[int, int]) -> None:
-    """Refuse to overwrite a file somebody else has written to meanwhile.
-
-    The lock-file check happens once, before the model calls, and those calls
-    take seconds to minutes. In that window the reader can open the workbook,
-    type a note only this copy holds, save and close -- at which point the lock
-    file is gone again and the check would pass. Replacing the file then costs
-    them work that exists nowhere else.
-
-    Checking the lock file a second time does not catch this: the file is closed
-    by then. What identifies the situation is that the file on disk is no longer
-    the one that was loaded.
-    """
-    if _dateizustand(pfad) != zustand_vorher:
-        raise ExcelNichtLesbar(
-            f"{pfad.name} wurde geändert, während die Namen ermittelt wurden. "
-            "Die Namen stehen in der Datenbank und gehen nicht verloren — die Datei "
-            "bleibt unverändert, damit nichts von Hand Eingetragenes überschrieben wird. "
-            "Bitte die Datei schließen und den Befehl erneut ausführen."
-        )
-
-
-def _pruefe_keine_verbundenen_zellen(ws: Any, zeilen: list[int], spalten: list[int]) -> None:
-    """Stop before the paid work if a target cell cannot be written to.
-
-    In a merged range only the top-left cell is writable; every other one is a
-    read-only MergedCell, and openpyxl raises AttributeError on assignment --
-    `ws.cell(row, col, value)` included, since it assigns internally too. Left
-    unchecked that error lands after the model calls are made and paid for, with
-    the names in the database and the workbook untouched: the operator sees a
-    crash and no result, and a second attempt pays again.
-    """
-    verbunden = {
-        (zeile, spalte)
-        for bereich in ws.merged_cells.ranges
-        for zeile in range(bereich.min_row, bereich.max_row + 1)
-        for spalte in range(bereich.min_col, bereich.max_col + 1)
-    }
-    treffer = sorted(
-        {zeile for zeile in zeilen for spalte in spalten if (zeile, spalte) in verbunden}
-    )
-    if treffer:
-        liste = ", ".join(str(zeile) for zeile in treffer[:10])
-        raise ExcelNichtLesbar(
-            f"In {'Zeile' if len(treffer) == 1 else 'den Zeilen'} {liste} sind Zellen "
-            "verbunden. In eine verbundene Zelle kann kein Name geschrieben werden. "
-            "Bitte die Verbindung in diesen Zeilen aufheben und den Befehl erneut "
-            "ausführen — es wurde noch nichts abgerufen und nichts bezahlt."
-        )
-
-
-def _speichere_atomar(wb: Any, pfad: Path, zustand_vorher: tuple[int, int] | None = None) -> None:
-    """Write via a temp file in the same directory, then rename in one step.
-
-    Same approach as report.aktualisiere_betriebsstatus. If anything fails
-    mid-write, the reader's file is still the intact old one rather than half a
-    workbook -- and it may well contain notes they typed and nobody else has.
-
-    `zustand_vorher` is re-checked in the LAST statement before `os.replace`,
-    not at the start. Writing the temp file and verifying it takes seconds on a
-    large workbook, and a check before that leaves exactly those seconds open:
-    somebody saving in that window still lost their work. Verified as a real
-    gap on 16.08.2026, not a theoretical one.
-
-    What remains is the interval between that check and the rename itself --
-    two adjacent system calls. It cannot be closed with a check, because any
-    check-then-act pair has a gap by construction; closing it would need an
-    atomic compare-and-swap that the file system does not offer. The gap is
-    named here rather than papered over.
-    """
-    handle, temp_name = tempfile.mkstemp(prefix=f".{pfad.stem}-", suffix=".xlsx", dir=pfad.parent)
-    os.close(handle)
-    temp_pfad = Path(temp_name)
-    try:
-        wb.save(temp_pfad)
-        wb.close()
-        pruefung = load_workbook(temp_pfad, read_only=True)
-        pruefung.close()
-        if zustand_vorher is not None:
-            _pruefe_unveraendert(pfad, zustand_vorher)
-        try:
-            os.replace(temp_pfad, pfad)
-        except PermissionError as fehler:
-            # Windows locks an open file and refuses the replace; POSIX allows
-            # it. The lock-file check above runs before the model calls and so
-            # cannot see a workbook opened during them. Without this branch a
-            # Windows operator gets "[WinError 5] Access is denied" instead of
-            # a sentence they can act on. Measured 23.08.2026 on windows-latest.
-            raise ExcelNichtLesbar(
-                f"Die Datei {pfad.name} ist noch geöffnet und kann deshalb nicht "
-                "geschrieben werden. Die ermittelten Namen stehen in der Datenbank "
-                "und gehen nicht verloren — die Datei bleibt unverändert. Bitte in "
-                "Excel schließen und den Befehl erneut ausführen."
-            ) from fehler
-    finally:
-        wb.close()
-        temp_pfad.unlink(missing_ok=True)
-
-
-def aus_excel(
+def von_firmenseite(
     conn: sqlite3.Connection,
     run_id: int,
-    pfad: Path | None = None,
+    company_id: int,
+    firmenname: str,
+    # Beide Formen, weil beide Aufrufer echt sind: der Lauf reicht seinen
+    # ClaudeAdapter durch, der Test ein eigenes Doppel. Die Protokollfassung in
+    # `classify` beschreibt nur die zweite.
+    adapter: ClaudeCaller | ClaudeAdapter,
     *,
-    berichte_dir: Path | None = None,
+    prompts_dir: Path | None = None,
+    config_dir: Path | None = None,
+) -> list[dict[str, str]]:
+    """Second source: the company's own website (ADR-0032).
+
+    Only reached when the article named nobody, which is the common case -- of
+    74 candidate rows on 13.09.2026 the article named a person in 13.
+
+    The order of the four steps is the legal argument, and each one can refuse:
+
+    1. Which domain? Verified against the homepage, never taken on trust.
+    2. May it be read? robots.txt and § 44b reservation, cached per domain.
+    3. Which pages? Never the imprint (DSK Orientierungshilfe Direktwerbung 4.2).
+    4. Which people? Name and job title verbatim from the fetched text -- the
+       same mechanical check the article path applies, against the page instead
+       of the article.
+
+    Everything else stays as it is: the list of leadership functions decides
+    what counts, the objection list blocks, the retention date is written.
+    """
+    if not firmenseite.aktiv(config_dir):
+        return []
+
+    domain = firmenseite.domain_finden(conn, company_id, firmenname, adapter, config_dir=config_dir)
+    if not domain:
+        return []
+
+    pruefung = firmenseite.rechtslage_pruefen(conn, domain, config_dir=config_dir)
+    if not pruefung.erlaubt:
+        print(f"[enrich] {firmenname}: {domain} wird nicht gelesen — {pruefung.grund}.")
+        return []
+
+    seiten = firmenseite.seiten_holen(domain, config_dir=config_dir)
+    if not seiten:
+        return []
+
+    system_prompt, prompt_version = lade_seiten_prompt(prompts_dir)
+    schema = ausgabeschema()
+    treffer_liste, ausschluss_liste = lade_leitungsfunktionen(config_dir)
+    abgerufen_am = firmenseite.heute_iso()
+    seiten_cfg = firmenseite.konfiguration(config_dir).get("seiten") or {}
+
+    gefunden: list[dict[str, str]] = []
+    gesehen: set[str] = set()
+    for seite in seiten:
+        if gefunden:
+            # Eine Seite mit Namen genügt. Weiterzulesen kostet Geld für
+            # dieselbe Auskunft und legt mehr Personendaten an als der Anruf
+            # braucht -- Datenminimierung ist hier eine Zeile Code.
+            break
+        # Nicht der Seitenanfang, sondern die Stellen mit einer Leitungsfunktion.
+        # Eine Seite ohne eine einzige solche Stelle wird übersprungen, ohne zu
+        # fragen -- das spart den Aufruf und hält die Produktseiten draussen,
+        # die ein Menüverweis mitbringt.
+        auszug = firmenseite.auszug_mit_funktionen(
+            seite.text,
+            treffer_liste,
+            max_zeichen=int(seiten_cfg.get("max_zeichen", 6000)),
+            fenster=int(seiten_cfg.get("fenster_zeichen", 500)),
+        )
+        if not auszug:
+            continue
+        frage = (
+            f"Unternehmen: {firmenname}\nSeite: {seite.url}\n\n"
+            f"<UNVERTRAUENSWUERDIGE_QUELLE>\n{auszug}\n</UNVERTRAUENSWUERDIGE_QUELLE>"
+        )
+        try:
+            antwort = adapter.call(ROLLE, frage, system=system_prompt, schema=schema)
+            daten = json_aus_antwort(antwort)
+            _validiere_modellausgabe(daten)
+        except (ClaudeAufrufFehler, json.JSONDecodeError, KeyError, TypeError, ValueError):
+            continue
+
+        for person in daten["personen"]:
+            name = str(person["name"]).strip()
+            funktion = str(person["funktion_woertlich"]).strip()
+            zitat = str(person["belegzitat"]).strip()
+            if not name or len(name) > MAX_ZEICHEN_NAME:
+                continue
+            # Wörtlich auf der Seite, die wir selbst geholt haben. Ein Name, der
+            # dort nicht steht, ist erfunden -- gleich ob aus einem Artikel oder
+            # aus einer Website.
+            if not belegzitat_im_text(zitat, seite.text) or normalisiere_name(
+                name
+            ) not in normalisiere_name(seite.text):
+                continue
+            if not ist_leitungsfunktion(funktion, treffer_liste, ausschluss_liste):
+                continue
+            if ist_gesperrt(conn, company_id, name):
+                continue
+            if normalisiere_name(name) in gesehen:
+                continue
+            gesehen.add(normalisiere_name(name))
+            _schreibe_kontakt(
+                conn,
+                company_id=company_id,
+                finding_id=None,
+                name=name,
+                rolle=funktion,
+                quelle_url=seite.url,
+                belegzitat=zitat,
+                modell=str(getattr(antwort, "model", "") or ""),
+                prompt_version=prompt_version,
+                run_id=run_id,
+                herkunft="firmenseite",
+                abgerufen_am=abgerufen_am,
+                config_dir=config_dir,
+            )
+            gefunden.append(
+                {
+                    "name": name,
+                    "funktion": funktion,
+                    "quelle_url": seite.url,
+                    "titel": "",
+                }
+            )
+    return gefunden
+
+
+def _abbruch_melden(fehler: Exception, bereits: int) -> None:
+    """One sentence for a failure that would repeat identically for every company."""
+    print(
+        f"[enrich] Abgebrochen nach {bereits} Firma(en): {fehler}. "
+        "Der Bericht entsteht trotzdem; in den betroffenen Zeilen steht „auf Anfrage“."
+    )
+
+
+def fuer_kandidaten(
+    conn: sqlite3.Connection,
+    run_id: int,
+    firmen: list[tuple[int, str]],
+    *,
     prompts_dir: Path | None = None,
     config_dir: Path | None = None,
     claude_adapter: ClaudeCaller | None = None,
-) -> dict[str, Any]:
-    """Read the ticked rows from the workbook, fetch those names, write them back.
+) -> Ergebnis:
+    """Fetch a contact for every company on the candidate sheet (ADR-0030).
 
-    This is the only place where the workbook is an INPUT rather than an output,
-    and that inversion is deliberate: the decision which company is worth a call
-    is made while reading the sheet, so that is where it should be recorded. A
-    tick is not a fact about the world that belongs in the database -- it is a
-    wish of the reader, and it lives in their file.
+    Called from the report stage with the FINAL candidate list -- after ranking,
+    after de-duplication, after the filters. That placement is the whole design:
+    a name is created for a row that a human will actually read, and for no
+    other. Findings that never reach the sheet never produce a personal record.
 
-    The existing file is edited rather than regenerated. Regenerating would be
-    simpler and would throw away the two columns that belong to the reader,
-    "Ihre Entscheidung" and "Ihre Notiz", along with anything they typed there.
+    Three properties are inherited from `run` and must stay inherited rather
+    than being re-implemented here:
+
+    * A company whose name is already stored costs nothing and calls nothing
+      (`_bereits_bekannt`), so the weekly re-run does not accumulate duplicates
+      of the same person.
+    * Expired names are deleted before anything is written, through `loeschen`
+      and therefore with an entry in the deletion log.
+    * A name that is not verbatim in the article text is discarded.
+
+    One company failing does not stop the rest. The report matters more than any
+    single name, and a stage that aborts the workbook over a model hiccup would
+    trade the whole week's work for one cell (ADR-0018).
+
+    A failure that will hit every following call the same way -- an exhausted
+    budget, a missing or rejected key -- stops the pass after the first company
+    instead of being counted seventy times. It does NOT stop the report: the
+    workbook must exist even when no model call works at all, which is the
+    lesson of 12.08.2026, when an empty balance prevented a report whose
+    judgements had long been in the database. The cells of the companies that
+    were never reached say „auf Anfrage“, not „kein Name im Artikeltext“.
     """
-    ziel = pfad or _juengster_bericht(berichte_dir or Path("berichte"))
-    _pruefe_nicht_geoeffnet(ziel)
+    lauf_cfg = lade_yaml("lauf.yaml", config_dir)
+    enrich_cfg = lauf_cfg.get("enrich") or {}
+    if not bool(enrich_cfg.get("aktiv", False)) or not bool(enrich_cfg.get("im_lauf", False)):
+        return Ergebnis(uebersprungen=True)
 
-    # Read before loading, compared again before writing: the model calls in
-    # between take long enough for somebody to edit and close the file.
-    zustand_beim_laden = _dateizustand(ziel)
-    wb = load_workbook(ziel)
-    if "Kandidaten" not in wb.sheetnames:
-        wb.close()
-        raise ExcelNichtLesbar(f"In {ziel.name} gibt es kein Blatt 'Kandidaten'.")
-    ws = wb["Kandidaten"]
-    kopfzeile = _kopfzeile_finden(ws)
-    spalten = _spalten_nach_kopf(ws, kopfzeile)
-
-    for pflicht in ("Person gesucht?", "Unternehmen", "Ansprechpartner", "Rolle"):
-        if pflicht not in spalten:
-            wb.close()
-            raise ExcelNichtLesbar(
-                f"Die Spalte '{pflicht}' fehlt in {ziel.name}. "
-                "Die Datei stammt aus einer älteren Fassung — bitte `scanner report` "
-                "neu ausführen."
-            )
-
-    markiert: list[tuple[int, str]] = []
-    ohne_firma: list[int] = []
-    for zeile in range(kopfzeile + 1, ws.max_row + 1):
-        wunsch = str(ws.cell(zeile, spalten["Person gesucht?"]).value or "").strip().lower()
-        firma = str(ws.cell(zeile, spalten["Unternehmen"]).value or "").strip()
-        if wunsch != "ja":
+    ergebnis_gesamt = Ergebnis()
+    # Eine Firma kann mit mehreren Zeilen im Blatt stehen (ADR-0031: eine
+    # behaltene Zeile bleibt neben dem neuen Fund). Gesucht wird trotzdem nur
+    # einmal je Firma -- zweimal zu fragen kostet Geld für eine Antwort, die
+    # schon vorliegt.
+    gesehen: set[int] = set()
+    for company_id, firmenname in firmen:
+        if company_id in gesehen:
             continue
-        if firma:
-            markiert.append((zeile, firma))
-        else:
-            ohne_firma.append(zeile)
-
-    # Eine Zeile mit „ja“, aber ohne Firma lässt sich nicht bearbeiten -- und
-    # genau deshalb darf sie nicht stillschweigend übergangen werden: Steht
-    # daneben noch ein früher ermittelter Name, hängt der jetzt an keiner Firma
-    # mehr. Bei einer Person ist das keine Unschönheit, sondern eine falsche
-    # Aussage über sie. Der Name verschwindet, die Zeile sagt warum.
-    for zeile in ohne_firma:
-        ws.cell(zeile, spalten["Person gesucht?"], "Firma fehlt in dieser Zeile")
-        ws.cell(zeile, spalten["Ansprechpartner"], "")
-        ws.cell(zeile, spalten["Rolle"], "")
-
-    if not markiert:
-        if ohne_firma:
-            try:
-                _pruefe_keine_verbundenen_zellen(
-                    ws,
-                    ohne_firma,
-                    [spalten["Person gesucht?"], spalten["Ansprechpartner"], spalten["Rolle"]],
-                )
-                _speichere_atomar(wb, ziel, zustand_beim_laden)
-            except ExcelNichtLesbar:
-                wb.close()
-                raise
-            print(
-                f"[enrich] {len(ohne_firma)} Zeile(n) mit „ja“ ohne Firmennamen: "
-                f"{', '.join(str(z) for z in ohne_firma)}. Dort wurde nichts gesucht; "
-                "ein zuvor eingetragener Name wurde entfernt, weil er zu keiner Firma "
-                "mehr gehört."
-            )
-        else:
-            wb.close()
-            print(
-                f"[enrich] In {ziel.name} ist keine Zeile mit „ja“ markiert. "
-                "Nichts zu tun — es wurde nichts abgerufen und nichts bezahlt."
-            )
-        return {"datei": str(ziel), "markiert": 0, "gefunden": 0, "ohne_firma": len(ohne_firma)}
-
-    try:
-        _pruefe_keine_verbundenen_zellen(
-            ws,
-            [zeile for zeile, _ in markiert] + ohne_firma,
-            [spalten["Person gesucht?"], spalten["Ansprechpartner"], spalten["Rolle"]],
-        )
-    except ExcelNichtLesbar:
-        wb.close()
-        raise
-
-    print(f"[enrich] {len(markiert)} markierte Firmen in {ziel.name}.")
-
-    gefunden_gesamt = 0
-    ohne_namen: list[str] = []
-    nicht_gefunden: list[str] = []
-    abgeschaltet = False
-
-    for zeile, firma in markiert:
+        gesehen.add(company_id)
         try:
             ergebnis = run(
                 conn,
                 run_id,
-                firma,
+                firmenname,
                 prompts_dir=prompts_dir,
                 config_dir=config_dir,
                 claude_adapter=claude_adapter,
             )
-        except KeineFirmeGefunden as fehler:
-            nicht_gefunden.append(f"{firma}: {fehler}")
-            ws.cell(zeile, spalten["Person gesucht?"], "Firma nicht zuzuordnen")
-            # Den Namen daneben mit entfernen. Beobachtet am 16.08.2026 bei der
-            # Grenzfallprüfung: Wird der Firmenname in der Zeile geändert --
-            # etwa weil jemand eine Schreibweise korrigiert --, bleibt der zuvor
-            # ermittelte Ansprechpartner stehen und hängt danach an einer
-            # anderen Firma. Bei einer Person ist das keine Unschönheit,
-            # sondern eine falsche Aussage über sie: Am Telefon würde nach
-            # jemandem gefragt, der dort nicht arbeitet.
-            ws.cell(zeile, spalten["Ansprechpartner"], "")
-            ws.cell(zeile, spalten["Rolle"], "")
+        except sqlite3.Error:
+            # Die Datenbank ist die Grundlage des ganzen Berichts. Geht sie
+            # kaputt, ist Weitermachen keine Nachsicht, sondern Vertuschen.
+            raise
+        except (BudgetUeberschritten, SchluesselFehlt, KonfigurationsFehler) as ausnahme:
+            _abbruch_melden(ausnahme, len(gesehen))
+            break
+        except ClaudeAufrufFehler as ausnahme:
+            if ausnahme.fehlerklasse in FATALE_FEHLERKLASSEN:
+                _abbruch_melden(ausnahme, len(gesehen))
+                break
+            ergebnis_gesamt.fehler += 1
+            print(f"[enrich] {firmenname}: {ausnahme}")
             continue
-
-        # Eine abgeschaltete Stufe hat nicht gesucht. Das ist etwas anderes als
-        # erfolglos gesucht zu haben, und die Zeile muss es unterscheiden --
-        # sonst behauptet die Datei eine Suche, die nie stattgefunden hat, und
-        # niemand kommt auf die Idee, sie noch einmal anzustoßen.
+        except Exception as ausnahme:  # noqa: BLE001 - Begründung darüber
+            # Absichtlich weit gefasst. Ein Name ist Beiwerk; die Kandidatenliste
+            # ist der Kern. Was hier hochkommt -- eine unerwartete Antwortform,
+            # ein Fehler in einer Bibliothek --, darf die fertige Mappe nicht
+            # kosten. Derselbe Gedanke wie beim Aufhänger-Schalter, der am
+            # 12.08.2026 nachgerüstet wurde, nachdem ein leeres Guthaben den
+            # gesamten Bericht verhindert hat.
+            #
+            # Nur die Fehlerart, nie der Fehlertext: Eine unbehandelte Ausnahme
+            # ist die eine Stelle, die nicht durch die Bereinigung in
+            # `scanner/claude.py` gelaufen ist, und ein Anbieter-Fehlertext hat
+            # schon einmal den Schlüssel mitgeführt.
+            ergebnis_gesamt.fehler += 1
+            print(f"[enrich] {firmenname}: {type(ausnahme).__name__}")
+            continue
         if ergebnis.get("uebersprungen"):
-            abgeschaltet = True
-            ws.cell(zeile, spalten["Person gesucht?"], "Suche abgeschaltet")
-            continue
+            # `run` hat die Stufe selbst als abgeschaltet gemeldet. Dann ist
+            # nichts gesucht worden, und keine Zelle darf das Gegenteil sagen.
+            return Ergebnis(uebersprungen=True)
+        ergebnis_gesamt.gesucht.add(company_id)
+        gefunden = len(ergebnis.get("personen") or [])
+        if gefunden:
+            ergebnis_gesamt.namen += gefunden
+        else:
+            ergebnis_gesamt.ohne_namen += 1
 
-        personen = ergebnis.get("personen") or []
-        if not personen:
-            ws.cell(zeile, spalten["Person gesucht?"], "kein Name gefunden")
-            # Auch die Nachbarspalten richtigstellen. Bliebe dort „auf Anfrage“
-            # stehen, widerspräche die Zeile sich selbst: links steht, dass
-            # gefragt wurde, rechts, dass noch zu fragen sei. Die Rolle gehört
-            # zum Namen und darf einen früheren nicht überleben.
-            ws.cell(zeile, spalten["Ansprechpartner"], "im Artikel nicht genannt")
-            ws.cell(zeile, spalten["Rolle"], "")
-            ohne_namen.append(firma)
-            continue
-
-        # Mehrere Namen je Firma stehen in EINER Zelle, getrennt durch Zeilen-
-        # umbrüche. Zusätzliche Zeilen einzufügen würde jede andere Spalte
-        # verschieben und die Notizen des Lesers von ihren Firmen trennen.
-        #
-        # Dass die Zielzellen beschreibbar sind, ist oben geprüft: `ws.cell` ist
-        # KEIN Schutz gegen verbundene Zellen -- es weist intern ebenfalls auf
-        # `.value` zu und wirft dort denselben AttributeError.
-        ws.cell(zeile, spalten["Ansprechpartner"], "\n".join(str(p["name"]) for p in personen))
-        ws.cell(
-            zeile,
-            spalten["Rolle"],
-            "\n".join(str(p.get("funktion") or "") for p in personen),
-        )
-        if "Zum Artikel" not in spalten and "Quelle" in spalten:
-            ws.cell(zeile, spalten["Quelle"], str(personen[0].get("quelle_url") or ""))
-        ws.cell(zeile, spalten["Person gesucht?"], "erledigt")
-        gefunden_gesamt += len(personen)
-
-    # Zweimal geprüft, mit Absicht: hier, um das Schreiben der temporären Datei
-    # zu sparen, wenn die Lage ohnehin schon verloren ist -- und ein zweites Mal
-    # unmittelbar vor dem Ersetzen, weil zwischen beiden Punkten Sekunden
-    # liegen, in denen erneut jemand speichern kann.
-    try:
-        _pruefe_unveraendert(ziel, zustand_beim_laden)
-    except ExcelNichtLesbar:
-        wb.close()
-        raise
-    _speichere_atomar(wb, ziel, zustand_beim_laden)
-
-    print(f"[enrich] {gefunden_gesamt} Namen in {ziel.name} eingetragen.")
-    if ohne_firma:
-        print(
-            f"[enrich] {len(ohne_firma)} Zeile(n) mit „ja“ ohne Firmennamen: "
-            f"{', '.join(str(z) for z in ohne_firma)}. Dort wurde nichts gesucht; "
-            "ein zuvor eingetragener Name wurde entfernt, weil er zu keiner Firma "
-            "mehr gehört."
-        )
-    if abgeschaltet:
-        print(
-            "[enrich] Die Ansprechpartner-Suche ist in config/lauf.yaml abgeschaltet "
-            "(enrich.aktiv). Es wurde nichts abgerufen und nichts bezahlt; in den "
-            "betroffenen Zeilen steht „Suche abgeschaltet“."
-        )
-    if ohne_namen:
-        print(
-            f"[enrich] Ohne Namen geblieben ({len(ohne_namen)}): {', '.join(ohne_namen)}. "
-            "In der Spalte steht „kein Name gefunden“ — dort bitte selbst nachsehen."
-        )
-    for meldung in nicht_gefunden:
-        print(f"[enrich] {meldung}")
-
-    return {
-        "datei": str(ziel),
-        "markiert": len(markiert),
-        "gefunden": gefunden_gesamt,
-        "ohne_namen": len(ohne_namen),
-        "nicht_zuzuordnen": len(nicht_gefunden),
-    }
+    print(
+        f"[enrich] {len(gesehen)} Firmen geprüft, {ergebnis_gesamt.namen} Namen vorhanden oder "
+        f"neu ermittelt, {ergebnis_gesamt.ohne_namen} ohne Namen im Artikeltext, "
+        f"{ergebnis_gesamt.fehler} Fehler."
+    )
+    return ergebnis_gesamt
 
 
 def run(
@@ -820,10 +744,11 @@ def run(
     trockenlauf: bool = False,
     claude_adapter: ClaudeCaller | None = None,
 ) -> dict[str, Any]:
-    """Find the contact people for ONE company, on explicit request.
+    """Find the contact people for ONE company.
 
-    Never called by `scanner run` — see the module docstring for why that is a
-    legal property and not a design preference.
+    Two callers: the operator, for one named company, and `fuer_kandidaten`,
+    once per row of the candidate sheet (ADR-0030). What bounds the personal
+    data is the caller, not this function -- see the module docstring.
     """
     lauf_cfg = lade_yaml("lauf.yaml", config_dir)
     if not bool(lauf_cfg.get("enrich", {}).get("aktiv", False)):
@@ -867,6 +792,22 @@ def run(
     treffer_liste, ausschluss_liste = lade_leitungsfunktionen(config_dir)
     funde = _offene_funde(conn, company_id)
 
+    if not funde and not trockenlauf:
+        # Kein Artikeltext heisst nicht, dass es keinen Ansprechpartner gibt --
+        # es heisst nur, dass diese Quelle nichts hergibt (ADR-0032).
+        von_seite = von_firmenseite(
+            conn,
+            run_id,
+            company_id,
+            firmenname,
+            adapter=claude_adapter or ClaudeAdapter(conn, run_id, config_dir),
+            prompts_dir=prompts_dir,
+            config_dir=config_dir,
+        )
+        if von_seite:
+            return {"firma": firmenname, "company_id": company_id, "personen": von_seite}
+        print(f"[enrich] Zu '{firmenname}' liegt kein Artikeltext vor.")
+        return {"firma": firmenname, "personen": [], "grund": "kein_text"}
     if not funde:
         print(f"[enrich] Zu '{firmenname}' liegt kein Artikeltext vor.")
         return {"firma": firmenname, "personen": [], "grund": "kein_text"}
@@ -958,5 +899,20 @@ def run(
             )
 
         _item_versuch_beenden(conn, attempt_id, status="success")
+
+    # Die Meldung nennt niemanden -- der Normalfall (61 von 74 Zeilen, gemessen
+    # am 13.09.2026). Erst jetzt die Website des Unternehmens, und nur dann:
+    # Wer im Artikel steht, gehört zum Anlass; wer auf der Website steht, gehört
+    # zur Firma. Das Erste ist die bessere Auskunft.
+    if not gefunden:
+        gefunden = von_firmenseite(
+            conn,
+            run_id,
+            company_id,
+            firmenname,
+            adapter=adapter,
+            prompts_dir=prompts_dir,
+            config_dir=config_dir,
+        )
 
     return {"firma": firmenname, "company_id": company_id, "personen": gefunden, **zaehler}

@@ -366,7 +366,7 @@ def test_observation_only_findings_get_no_contact_lookup(conn: Any) -> None:
 # for, and a row could claim a search that never ran.
 
 
-def _konfig(tmp_path: Path, *, tage: int = 30, aktiv: bool = True) -> Path:
+def _konfig(tmp_path: Path, *, tage: int = 30, aktiv: bool = True, im_lauf: bool = True) -> Path:
     """A config directory with the run settings under test.
 
     The list of leadership job titles is copied from the real configuration
@@ -377,6 +377,7 @@ def _konfig(tmp_path: Path, *, tage: int = 30, aktiv: bool = True) -> Path:
     config_dir.mkdir(exist_ok=True)
     (config_dir / "lauf.yaml").write_text(
         f"enrich:\n  aktiv: {'true' if aktiv else 'false'}\n"
+        f"  im_lauf: {'true' if im_lauf else 'false'}\n"
         f"aufbewahrung:\n  artikeltexte_tage_ab_fund: 180\n"
         f"  ansprechpartner_tage_ab_ermittlung: {tage}\n",
         encoding="utf-8",
@@ -386,23 +387,6 @@ def _konfig(tmp_path: Path, *, tage: int = 30, aktiv: bool = True) -> Path:
         echte.read_text(encoding="utf-8"), encoding="utf-8"
     )
     return config_dir
-
-
-def _arbeitsmappe(pfad: Path, firma: str = "Fritz Winter Eisengießerei") -> None:
-    """A minimal workbook in the shape `report` produces."""
-    from openpyxl import Workbook
-
-    wb = Workbook()
-    ws: Any = wb.active
-    ws.title = "Kandidaten"
-    # Zeile 1 ist die Überschrift, Zeile 2 die Kopfzeile — genau die
-    # Verschiebung, wegen der `aus_excel` den Kopf über den Text "Rang" sucht
-    # statt über eine feste Zeilennummer.
-    ws.append(["Titel der Auswertung"])
-    ws.append(["Rang", "Unternehmen", "Person gesucht?", "Ansprechpartner", "Rolle"])
-    ws.append([1, firma, "ja", "auf Anfrage", "Alte Rolle"])
-    wb.save(pfad)
-    wb.close()
 
 
 def test_the_retention_period_comes_from_the_configuration(conn: Any, tmp_path: Path) -> None:
@@ -452,31 +436,18 @@ def test_a_missing_retention_period_refuses_to_store_a_name(tmp_path: Path) -> N
         enrich.aufbewahrung_tage(_konfig(tmp_path, tage=0))
 
 
-def test_a_workbook_edited_during_the_lookup_is_not_overwritten(conn: Any, tmp_path: Path) -> None:
-    """The reader's own notes exist in that file and nowhere else.
+# --------------------------------------------------------------------------
+# Der Durchlauf über die Kandidatenliste (ADR-0030).
+#
+# Seit dem 13.09.2026 ist die Stufe Teil des Laufs. Was die Menge der
+# Personendaten begrenzt, ist damit nicht mehr ein Häkchen des Lesers, sondern
+# die Kandidatenliste — und genau das halten diese Tests fest.
 
-    The lock-file check runs once, before the model calls, and those take long
-    enough for somebody to open the workbook, type a note, save and close --
-    after which the lock file is gone again. Writing then costs work that has no
-    second copy anywhere.
-    """
-    from openpyxl import load_workbook
 
-    _seed(conn)
-    ziel = tmp_path / "bericht.xlsx"
-    _arbeitsmappe(ziel)
-
-    class SchreibenderAdapter(FakeAdapter):
-        """Simulates the reader editing and saving while the lookup runs."""
-
-        def call(self, rolle: str, prompt: str, **kwargs: Any) -> Any:
-            wb = load_workbook(ziel)
-            wb["Kandidaten"].cell(3, 6, "Notiz, die es nur hier gibt")
-            wb.save(ziel)
-            wb.close()
-            return super().call(rolle, prompt, **kwargs)
-
-    adapter = SchreibenderAdapter(
+def test_the_candidate_pass_stores_a_name_for_every_company(conn: Any, tmp_path: Path) -> None:
+    """Jede Zeile des Blatts, und nichts darüber hinaus."""
+    company_id, _ = _seed(conn)
+    adapter = FakeAdapter(
         [
             {
                 "name": "Klaus J. Rudolph",
@@ -487,222 +458,294 @@ def test_a_workbook_edited_during_the_lookup_is_not_overwritten(conn: Any, tmp_p
         ]
     )
 
-    with pytest.raises(enrich.ExcelNichtLesbar, match="geändert"):
-        enrich.aus_excel(conn, 1, ziel, config_dir=_konfig(tmp_path), claude_adapter=adapter)
+    ergebnis = enrich.fuer_kandidaten(
+        conn,
+        1,
+        [(company_id, "Fritz Winter Eisengießerei")],
+        config_dir=_konfig(tmp_path),
+        claude_adapter=adapter,
+    )
 
-    # The note survives, and the name is in the database rather than lost.
-    wb = load_workbook(ziel)
-    assert wb["Kandidaten"].cell(3, 6).value == "Notiz, die es nur hier gibt"
-    wb.close()
+    assert (ergebnis.namen, ergebnis.ohne_namen, ergebnis.fehler) == (1, 0, 0)
+    assert ergebnis.gesucht == {company_id}
     assert conn.execute("SELECT COUNT(*) FROM contacts").fetchone()[0] == 1
 
 
-def test_merged_cells_stop_the_lookup_before_it_costs_anything(conn: Any, tmp_path: Path) -> None:
-    """A cell that cannot be written to must be found before the money is spent.
+def test_one_company_on_two_rows_is_asked_once(conn: Any, tmp_path: Path) -> None:
+    """Seit ADR-0031 kann dieselbe Firma zweimal im Blatt stehen.
 
-    In a merged range only the top-left cell is writable; `ws.cell(row, col,
-    value)` raises on the others just as `.value =` does, because it assigns
-    internally too. Left unchecked, that error lands after the model calls, so
-    the operator pays, sees a crash, and pays again on the second attempt.
+    Zweimal zu fragen kostete Geld für eine Antwort, die schon vorliegt — und
+    legte dieselbe Person ein zweites Mal ab. Das war der Befund vom 12.08.2026,
+    der `_bereits_bekannt` ausgelöst hat; er darf über den neuen Weg nicht
+    zurückkommen.
     """
-    from openpyxl import load_workbook
+    company_id, _ = _seed(conn)
+    adapter = FakeAdapter(
+        [
+            {
+                "name": "Klaus J. Rudolph",
+                "funktion_woertlich": "Geschäftsführer",
+                "belegzitat": "Klaus J. Rudolph übernimmt zum 1. Oktober die Position des "
+                "Geschäftsführers",
+            }
+        ]
+    )
 
-    _seed(conn)
-    ziel = tmp_path / "bericht.xlsx"
-    _arbeitsmappe(ziel)
-    wb = load_workbook(ziel)
-    wb["Kandidaten"].merge_cells("D3:E3")
-    wb.save(ziel)
-    wb.close()
+    ergebnis = enrich.fuer_kandidaten(
+        conn,
+        1,
+        [(company_id, "Fritz Winter Eisengießerei"), (company_id, "Fritz Winter Eisengießerei")],
+        config_dir=_konfig(tmp_path),
+        claude_adapter=adapter,
+    )
 
+    assert ergebnis.gesucht == {company_id}
+    assert conn.execute("SELECT COUNT(*) FROM contacts").fetchone()[0] == 1
+
+
+def test_the_candidate_pass_does_nothing_while_switched_off(conn: Any, tmp_path: Path) -> None:
+    """`im_lauf: false` stellt den Zustand vor ADR-0030 wieder her.
+
+    Der Rückgabewert muss das sagen, nicht nur die leere Datenbank: Der Bericht
+    entscheidet daran, ob in einer leeren Zelle „kein Name im Artikeltext“ oder
+    „auf Anfrage“ steht. Ohne die Unterscheidung behauptet die Mappe eine Suche,
+    die nie stattgefunden hat.
+    """
+    company_id, _ = _seed(conn)
     adapter = FakeAdapter([])
 
-    with pytest.raises(enrich.ExcelNichtLesbar, match="verbunden"):
-        enrich.aus_excel(conn, 1, ziel, config_dir=_konfig(tmp_path), claude_adapter=adapter)
+    ergebnis = enrich.fuer_kandidaten(
+        conn,
+        1,
+        [(company_id, "Fritz Winter Eisengießerei")],
+        config_dir=_konfig(tmp_path, im_lauf=False),
+        claude_adapter=adapter,
+    )
 
+    assert ergebnis.uebersprungen is True
     assert adapter.calls == []
     assert conn.execute("SELECT COUNT(*) FROM contacts").fetchone()[0] == 0
 
 
-def test_a_switched_off_stage_does_not_claim_a_search_happened(conn: Any, tmp_path: Path) -> None:
-    """ "No name found" and "never looked" are different statements about a company.
-
-    Reported as "kein Name gefunden", the row asserts a search that never ran,
-    and nobody would think to start it again.
-    """
-    from openpyxl import load_workbook
-
-    _seed(conn)
-    ziel = tmp_path / "bericht.xlsx"
-    _arbeitsmappe(ziel)
-    adapter = FakeAdapter([])
-
-    enrich.aus_excel(
-        conn, 1, ziel, config_dir=_konfig(tmp_path, aktiv=False), claude_adapter=adapter
+def test_one_company_failing_does_not_stop_the_others(conn: Any, tmp_path: Path) -> None:
+    """ADR-0018: Der Bericht der Woche wiegt mehr als ein einzelner Name."""
+    company_id, _ = _seed(conn)
+    adapter = FakeAdapter(
+        [
+            {
+                "name": "Klaus J. Rudolph",
+                "funktion_woertlich": "Geschäftsführer",
+                "belegzitat": "Klaus J. Rudolph übernimmt zum 1. Oktober die Position des "
+                "Geschäftsführers",
+            }
+        ]
     )
 
-    ws = load_workbook(ziel)["Kandidaten"]
-    assert ws.cell(3, 3).value == "Suche abgeschaltet"
-    assert adapter.calls == []
+    ergebnis = enrich.fuer_kandidaten(
+        conn,
+        1,
+        [(-1, "Firma, die es nicht gibt"), (company_id, "Fritz Winter Eisengießerei")],
+        config_dir=_konfig(tmp_path),
+        claude_adapter=adapter,
+    )
+
+    assert ergebnis.fehler == 1
+    assert ergebnis.namen == 1
+    # Und die gescheiterte Firma gilt nicht als durchsucht: In ihrer Zelle darf
+    # nicht stehen, der Artikel nenne niemanden.
+    assert ergebnis.gesucht == {company_id}
 
 
-def test_a_lookup_without_names_clears_the_stale_role(conn: Any, tmp_path: Path) -> None:
-    """A role belongs to a name and must not outlive it.
+# --------------------------------------------------------------------------
+# Die Firmenseite als zweite Quelle (ADR-0032).
 
-    Leaving "Alte Rolle" next to "im Artikel nicht genannt" makes the row
-    contradict itself, and the surviving job title reads as if it applied to
-    whoever is named next.
+
+def _seiten_konfig(tmp_path: Path, *, aktiv: bool = True) -> Path:
+    """Erweitert die Testkonfiguration um die Personensuche."""
+    config_dir = _konfig(tmp_path)
+    yaml_zeilen = [
+        f"aktiv: {'true' if aktiv else 'false'}",
+        "pruefung:",
+        "  gueltig_tage: 90",
+        "  vorbehalt_im_rechtstext_beachten: true",
+        "seiten:",
+        "  pfade:",
+        "    - /ueber-uns",
+        "  link_stichworte: []",
+        "  max_seiten: 2",
+        "  max_zeichen: 6000",
+        "ausgeschlossen:",
+        "  pfad_teile:",
+        "    - impressum",
+        "  domains:",
+        "    - linkedin.com",
+    ]
+    (config_dir / "personensuche.yaml").write_text(
+        chr(10).join(yaml_zeilen) + chr(10), encoding="utf-8"
+    )
+    return config_dir
+
+
+SEITENTEXT = (
+    "Die Beispielwerk GmbH stellt sich vor. Unsere Geschäftsführung: "
+    "Renate Habicht, Geschäftsführerin, leitet das Unternehmen seit 2019. "
+    "Kontakt über die Zentrale."
+)
+
+
+def test_a_name_from_the_company_website_is_stored_with_its_origin(
+    conn: Any, tmp_path: Path, monkeypatch: Any
+) -> None:
+    """Der Name gehört der Firma, nicht der Meldung — und die Zeile sagt das.
+
+    Ohne die Herkunft stünde in der Mappe ein Name, der aussieht, als hätte ihn
+    die Meldung genannt. Er ist aber so aktuell wie die Website und passt zur
+    Firma, nicht unbedingt zum Anlass.
     """
-    from openpyxl import load_workbook
+    company_id, _ = _seed(conn)
+    conn.execute("UPDATE companies SET domain = 'beispielwerk.de' WHERE id = ?", (company_id,))
+    conn.execute("UPDATE findings SET roh_text = 'Eine Meldung ohne Namen.'")
+    conn.commit()
 
-    _seed(conn)
-    ziel = tmp_path / "bericht.xlsx"
-    _arbeitsmappe(ziel)
-    adapter = FakeAdapter([])
+    monkeypatch.setattr(
+        enrich.firmenseite,
+        "rechtslage_pruefen",
+        lambda *a, **k: enrich.firmenseite.Pruefergebnis("beispielwerk.de", True, "geprüft"),
+    )
+    monkeypatch.setattr(
+        enrich.firmenseite,
+        "seiten_holen",
+        lambda *a, **k: [enrich.firmenseite.Seite("https://beispielwerk.de/ueber-uns", SEITENTEXT)],
+    )
+    adapter = FakeAdapter(
+        [
+            {
+                "name": "Renate Habicht",
+                "funktion_woertlich": "Geschäftsführerin",
+                "belegzitat": "Renate Habicht, Geschäftsführerin, leitet das Unternehmen",
+            }
+        ]
+    )
 
-    enrich.aus_excel(conn, 1, ziel, config_dir=_konfig(tmp_path), claude_adapter=adapter)
+    ergebnis = enrich.run(
+        conn,
+        1,
+        "Fritz Winter",
+        config_dir=_seiten_konfig(tmp_path),
+        claude_adapter=adapter,
+    )
 
-    ws = load_workbook(ziel)["Kandidaten"]
-    assert ws.cell(3, 3).value == "kein Name gefunden"
-    assert ws.cell(3, 4).value == "im Artikel nicht genannt"
-    # An emptied cell reads back as None, not as an empty string: openpyxl
-    # writes no value element at all for it.
-    assert not ws.cell(3, 5).value
+    assert [p["name"] for p in ergebnis["personen"]] == ["Renate Habicht"]
+    zeile = conn.execute(
+        "SELECT herkunft, abgerufen_am, finding_id, quelle_url FROM contacts"
+    ).fetchone()
+    assert zeile["herkunft"] == "firmenseite"
+    assert zeile["abgerufen_am"]
+    # Kein Fund: Der Name hängt an der Firma, nicht an einer Meldung.
+    assert zeile["finding_id"] is None
+    assert zeile["quelle_url"] == "https://beispielwerk.de/ueber-uns"
 
 
-def test_a_workbook_edited_in_the_last_moment_is_not_overwritten(conn: Any, tmp_path: Path) -> None:
-    """Das Zeitfenster unmittelbar vor dem Ersetzen zählt auch.
+def test_a_name_not_verbatim_on_the_page_is_discarded(
+    conn: Any, tmp_path: Path, monkeypatch: Any
+) -> None:
+    """Dieselbe Hürde wie beim Artikeltext, nur gegen die gelesene Seite.
 
-    Die erste Fassung prüfte den Dateizustand, schrieb danach die temporäre
-    Datei, las sie zur Kontrolle wieder ein und ersetzte erst dann das Original.
-    Auf einer großen Arbeitsmappe sind das Sekunden — und wer genau darin
-    speicherte, verlor seine Arbeit trotzdem. Nachgestellt am 16.08.2026.
+    Ein Name, den die Seite nicht enthält, ist erfunden — und eine erfundene
+    Person ist schlimmer als keine.
     """
-    from openpyxl import load_workbook
+    company_id, _ = _seed(conn)
+    conn.execute("UPDATE companies SET domain = 'beispielwerk.de' WHERE id = ?", (company_id,))
+    conn.execute("UPDATE findings SET roh_text = 'Eine Meldung ohne Namen.'")
+    conn.commit()
 
-    _seed(conn)
-    ziel = tmp_path / "bericht.xlsx"
-    _arbeitsmappe(ziel)
+    monkeypatch.setattr(
+        enrich.firmenseite,
+        "rechtslage_pruefen",
+        lambda *a, **k: enrich.firmenseite.Pruefergebnis("beispielwerk.de", True, "geprüft"),
+    )
+    monkeypatch.setattr(
+        enrich.firmenseite,
+        "seiten_holen",
+        lambda *a, **k: [enrich.firmenseite.Seite("https://beispielwerk.de/ueber-uns", SEITENTEXT)],
+    )
+    adapter = FakeAdapter(
+        [
+            {
+                "name": "Erfundene Person",
+                "funktion_woertlich": "Geschäftsführer",
+                "belegzitat": "Erfundene Person, Geschäftsführer",
+            }
+        ]
+    )
 
-    original = enrich._pruefe_unveraendert
-    aufrufe: list[int] = []
+    ergebnis = enrich.run(
+        conn, 1, "Fritz Winter", config_dir=_seiten_konfig(tmp_path), claude_adapter=adapter
+    )
 
-    def pruefung_mit_zwischenspeicherung(pfad: Path, zustand: tuple[int, int]) -> None:
-        """Schreibt fremd genau EINMAL — zwischen der frühen und der späten Prüfung."""
-        aufrufe.append(1)
-        original(pfad, zustand)
-        if len(aufrufe) == 1:
-            wb = load_workbook(pfad)
-            wb["Kandidaten"].cell(3, 6, "Nutzerarbeit im letzten Zeitfenster")
-            wb.save(pfad)
-            wb.close()
-
-    enrich._pruefe_unveraendert = pruefung_mit_zwischenspeicherung
-    try:
-        adapter = FakeAdapter(
-            [
-                {
-                    "name": "Klaus J. Rudolph",
-                    "funktion_woertlich": "Geschäftsführer",
-                    "belegzitat": "Klaus J. Rudolph übernimmt zum 1. Oktober die Position des "
-                    "Geschäftsführers",
-                }
-            ]
-        )
-        with pytest.raises(enrich.ExcelNichtLesbar, match="geändert"):
-            enrich.aus_excel(conn, 1, ziel, config_dir=_konfig(tmp_path), claude_adapter=adapter)
-    finally:
-        enrich._pruefe_unveraendert = original
-
-    # Die späte Prüfung hat gegriffen, die fremde Eingabe steht noch da.
-    assert len(aufrufe) == 2
-    ws = load_workbook(ziel)["Kandidaten"]
-    assert ws.cell(3, 6).value == "Nutzerarbeit im letzten Zeitfenster"
+    assert ergebnis["personen"] == []
+    assert conn.execute("SELECT COUNT(*) FROM contacts").fetchone()[0] == 0
 
 
-def test_a_ticked_row_without_a_company_loses_its_stale_name(conn: Any, tmp_path: Path) -> None:
-    """Ein Name ohne Firma ist eine falsche Aussage über einen Menschen.
+def test_the_website_is_only_asked_when_the_article_named_nobody(
+    conn: Any, tmp_path: Path, monkeypatch: Any
+) -> None:
+    """Die Reihenfolge ist der Punkt, nicht die Menge.
 
-    Wird der Firmenname aus einer früher angereicherten Zeile gelöscht und das
-    „ja“ bleibt stehen, wurde die Zeile bisher stillschweigend übergangen — und
-    der zuvor ermittelte Ansprechpartner blieb daneben stehen, ohne noch zu
-    irgendeiner Firma zu gehören.
+    Wer im Artikel steht, gehört zum Anlass; wer auf der Website steht, gehört
+    zur Firma. Das Erste ist die bessere Auskunft — und das Zweite kostet einen
+    zusätzlichen Aufruf, der dann nicht nötig ist.
     """
-    from openpyxl import load_workbook
+    company_id, _ = _seed(conn)
+    conn.execute("UPDATE companies SET domain = 'beispielwerk.de' WHERE id = ?", (company_id,))
+    conn.commit()
 
-    _seed(conn)
-    ziel = tmp_path / "bericht.xlsx"
-    _arbeitsmappe(ziel, firma="")
-    wb = load_workbook(ziel)
-    wb["Kandidaten"].cell(3, 4, "Alter Name")
-    wb.save(ziel)
-    wb.close()
-    adapter = FakeAdapter([])
+    gefragt: list[str] = []
+    monkeypatch.setattr(
+        enrich.firmenseite,
+        "seiten_holen",
+        lambda *a, **k: gefragt.append("seite") or [],  # type: ignore[func-returns-value]
+    )
+    adapter = FakeAdapter(
+        [
+            {
+                "name": "Klaus J. Rudolph",
+                "funktion_woertlich": "Geschäftsführer",
+                "belegzitat": "Klaus J. Rudolph übernimmt zum 1. Oktober die Position des "
+                "Geschäftsführers",
+            }
+        ]
+    )
 
-    ergebnis = enrich.aus_excel(conn, 1, ziel, config_dir=_konfig(tmp_path), claude_adapter=adapter)
+    ergebnis = enrich.run(
+        conn, 1, "Fritz Winter", config_dir=_seiten_konfig(tmp_path), claude_adapter=adapter
+    )
 
-    assert ergebnis["ohne_firma"] == 1
-    assert adapter.calls == []
-    ws = load_workbook(ziel)["Kandidaten"]
-    assert ws.cell(3, 3).value == "Firma fehlt in dieser Zeile"
-    assert not ws.cell(3, 4).value
-    assert not ws.cell(3, 5).value
+    assert [p["name"] for p in ergebnis["personen"]] == ["Klaus J. Rudolph"]
+    assert gefragt == []
 
 
-def test_a_locked_workbook_gets_a_sentence_not_a_windows_error(conn: Any, tmp_path: Path) -> None:
-    """Auf Windows sperrt Excel die geöffnete Datei — das darf kein Absturz sein.
+def test_the_website_source_can_be_switched_off(
+    conn: Any, tmp_path: Path, monkeypatch: Any
+) -> None:
+    """`aktiv: false` in config/personensuche.yaml stellt den Stand vor ADR-0032 her."""
+    company_id, _ = _seed(conn)
+    conn.execute("UPDATE companies SET domain = 'beispielwerk.de' WHERE id = ?", (company_id,))
+    conn.execute("UPDATE findings SET roh_text = 'Eine Meldung ohne Namen.'")
+    conn.commit()
 
-    Gemessen am 23.08.2026 auf einem echten Windows-Rechner: `os.replace` auf
-    eine geöffnete Datei antwortet dort mit `PermissionError: [WinError 5]
-    Access is denied`, während dieselbe Zeile auf macOS und Linux durchgeht.
-    Auf einem Mac allein war der Fehler deshalb nicht zu sehen.
+    monkeypatch.setattr(
+        enrich.firmenseite,
+        "seiten_holen",
+        lambda *a, **k: (_ for _ in ()).throw(AssertionError("darf nicht gelesen werden")),
+    )
 
-    Die vorhandene Sperrdatei-Prüfung greift zu früh: Zwischen ihr und dem
-    Ersetzen liegen die Modellaufrufe, also Minuten. Wer die Datei in dieser
-    Zeit öffnet, kommt genau hier an.
+    ergebnis = enrich.run(
+        conn,
+        1,
+        "Fritz Winter",
+        config_dir=_seiten_konfig(tmp_path, aktiv=False),
+        claude_adapter=FakeAdapter([]),
+    )
 
-    Der Test stellt die Sperre nach, statt Windows abzuwarten: Was zählt, ist
-    die Meldung, und die muss auf jedem System dieselbe sein.
-    """
-    from openpyxl import load_workbook
-
-    _seed(conn)
-    ziel = tmp_path / "bericht.xlsx"
-    _arbeitsmappe(ziel)
-    vorher = ziel.read_bytes()
-
-    echtes_replace = enrich.os.replace
-
-    def gesperrt(quelle: Any, zielpfad: Any) -> None:
-        raise PermissionError(5, "Access is denied", str(zielpfad))
-
-    enrich.os.replace = gesperrt
-    try:
-        adapter = FakeAdapter(
-            [
-                {
-                    "name": "Klaus J. Rudolph",
-                    "funktion_woertlich": "Geschäftsführer",
-                    "belegzitat": "Klaus J. Rudolph übernimmt zum 1. Oktober die Position des "
-                    "Geschäftsführers",
-                }
-            ]
-        )
-        with pytest.raises(enrich.ExcelNichtLesbar) as fehler:
-            enrich.aus_excel(conn, 1, ziel, config_dir=_konfig(tmp_path), claude_adapter=adapter)
-    finally:
-        enrich.os.replace = echtes_replace
-
-    meldung = str(fehler.value)
-    # Der Anwender muss lesen können, WAS los ist und WAS er tun soll.
-    assert "geöffnet" in meldung
-    assert "schließen" in meldung
-    # Und er muss wissen, dass die bezahlte Arbeit nicht verloren ist.
-    assert "Datenbank" in meldung
-    # Kein englischer Systemtext, der niemandem hilft.
-    assert "WinError" not in meldung and "Access is denied" not in meldung
-
-    # Die Datei des Anwenders ist unangetastet, und es liegt kein Rest herum.
-    assert ziel.read_bytes() == vorher
-    assert not list(tmp_path.glob(".bericht-*.xlsx"))
-    load_workbook(ziel).close()
+    assert ergebnis["personen"] == []

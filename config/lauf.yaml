@@ -108,10 +108,23 @@ max_bewertungen_je_lauf: 0
 
 # ---------------------------------------------------------- Ansprechpartner
 #
-# Die einzige Stufe, die absichtlich Personendaten erzeugt. Sie läuft NIE im
-# Zeitplan mit, sondern nur auf ausdrücklichen Abruf (ADR-0007 mit Nachtrag).
+# Die einzige Stufe, die absichtlich Personendaten erzeugt. Bis zum 13.09.2026
+# lief sie NIE im Zeitplan mit, sondern nur auf ausdrücklichen Abruf (ADR-0007
+# mit Nachtrag). Seit ADR-0030 ist sie Teil des Laufs — siehe `im_lauf`.
 enrich:
   aktiv: true
+
+  # Ansprechpartner für JEDE Zeile des Kandidatenblatts, als Teil von
+  # `scanner run` (ADR-0030, Entscheidung des Verantwortlichen vom 13.09.2026).
+  #
+  # Das kehrt ADR-0007 um, und die Umkehr ist eine datenschutzrechtliche
+  # Entscheidung, keine Bequemlichkeit: Jeder gespeicherte Name löst die
+  # Informationspflicht nach Art. 14 DSGVO binnen eines Monats aus -- auch
+  # wenn nie angerufen wird. Der Verantwortliche hat sie für die gesamte
+  # Kandidatenliste übernommen (PRIVACY.md, Abschnitt "Ansprechpartner").
+  #
+  # false stellt den Zustand vor dem 13.09.2026 wieder her: Namen nur auf Abruf.
+  im_lauf: true
 
   # Wie viele Namen vor einer Übergabe im Voraus geholt werden. 0 schaltet es
   # ab; dann kommen Namen nur auf Nachfrage.
@@ -159,10 +172,17 @@ aufbewahrung:
   # absolutes Datum in der Zeile, das später nicht neu berechnet wird — eine
   # Erhöhung hier verlängert also nichts rückwirkend.
   #
-  # 30 Tage, bestätigt am 16.08.2026. Zwischen dem 16.08. früh und diesem Stand
-  # standen hier 7 Tage, weil die damalige Mengengrenze von 25 Namen den
-  # Durchsatz erdrosselte. Die Mengengrenze ist entfallen, der Grund damit auch.
-  # 30 Tage ist zugleich das, was UEBERGABE und PRIVACY dem Kunden zusagen.
+  # 180 Tage, entschieden vom Verantwortlichen am 13.09.2026 (ADR-0030). Vorher
+  # 30 Tage. Die Frist läuft jetzt mit `artikeltexte_tage_ab_fund` gleich, und
+  # das ist der Grund für genau diese Zahl: Nach 180 Tagen wird der Artikeltext
+  # geleert, aus dem der Name stammt. Eine längere Frist für den Namen hiesse,
+  # eine Person zu führen, deren Herkunftsbeleg nicht mehr existiert — die
+  # Auskunft nach Art. 15 DSGVO wäre dann nicht mehr vollständig zu erteilen.
+  #
+  # Die absoluten Löschdaten der am 13.09.2026 bereits gespeicherten Namen
+  # wurden einmalig auf diese Frist gehoben (scripts/frist_nachziehen.py), auf
+  # ausdrückliche Anweisung des Verantwortlichen. Ohne diesen Schritt hätte die
+  # Erhöhung nur für neue Namen gegolten.
   #
   # 0 ist hier KEINE Abschaltung wie bei den Artikeltexten, sondern ein Fehler:
   # enrich.aufbewahrung_tage() bricht ab, statt Namen ohne Frist zu speichern.
@@ -172,7 +192,7 @@ aufbewahrung:
   # Wer sie mitlöscht, macht jeden Widerspruch nach kurzer Zeit wirkungslos.
   # Zulässig nach Art. 21 Abs. 3 i. V. m. Art. 17 Abs. 3 lit. b DSGVO
   # (Datenschutzkonferenz, Orientierungshilfe Direktwerbung, Abschnitt 5.1).
-  ansprechpartner_tage_ab_ermittlung: 30
+  ansprechpartner_tage_ab_ermittlung: 180
 
 # ------------------------------------------------------------------- Bericht
 

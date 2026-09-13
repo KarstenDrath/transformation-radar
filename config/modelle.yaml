@@ -138,11 +138,28 @@ rollen:
     preis_eingabe: 5.00
     preis_ausgabe: 25.00
 
+  # Findet die offizielle Website eines Unternehmens (ADR-0032). Eine einzige
+  # Suche je Firma, und zwar EINMAL je Firma überhaupt: Die gefundene Domain
+  # steht danach in `companies.domain` und wird nie wieder gesucht.
+  #
+  # Das ist die einzige Stelle ausserhalb von `collect`, die die Websuche des
+  # Anbieters nutzt. Sie liefert nur die Adresse; die Seiten holt der Scanner
+  # danach selbst ab — nur so lassen sich robots.txt, Nutzungsvorbehalt und der
+  # Ausschluss des Impressums überhaupt durchsetzen.
+  firmenseite:
+    beschreibung: >-
+      Offizielle Website eines Unternehmens bestimmen. Gibt eine Domain zurück
+      oder nichts. Kein Urteil über die Firma, keine Personendaten.
+    modell: claude-haiku-4-5
+    max_tokens: 300
+    preis_eingabe: 1.00
+    preis_ausgabe: 5.00
+
   enrich:
     beschreibung: >-
-      Ermittlung eines beruflichen Ansprechpartners. Läuft ausschließlich auf
-      ausdrücklichen Abruf (`scanner ansprechpartner`), nie als Teil von
-      `scanner run` (ADR-0007 mit Nachtrag vom 12.08.2026).
+      Ermittlung eines beruflichen Ansprechpartners — aus dem Artikeltext und,
+      wenn dieser niemanden nennt, von der Website des Unternehmens (ADR-0032).
+      Teil von `scanner run` seit ADR-0030.
     # Von Sonnet auf Haiku geändert am 12.08.2026. Die Aufgabe ist reines
     # Wiedergeben: Name und Funktionsbezeichnung wörtlich aus dem Text, dazu
     # ein Belegsatz. Es wird nichts abgewogen und nichts beurteilt — genau das

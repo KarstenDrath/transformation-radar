@@ -1,4 +1,4 @@
-# CLAUDE.md — Transformation Signal Scanner
+# CLAUDE.md — Transformations-Radar
 
 Arbeitsanweisungen für Claude Code in diesem Projekt.
 Projekt-Übersicht: `@README.md` · Bedienung: `docs/kunde/UEBERGABE.md`
@@ -79,11 +79,18 @@ sichtbar führen und über die Review-Warteschlange freigebbar machen (ADR-0013)
 
 Keine CRM-Anbindung · kein Kununu, Glassdoor oder LinkedIn (technisch gesperrt, rechtlich
 ungeklärt; gleichwertigen Ersatz gibt es nicht, ADR-0015) · keine kostenpflichtigen Datenquellen ·
-keine Entity Resolution über das Handelsregister · keine Benutzerrollen · keine tägliche Taktung ·
-keine Websuche nach Personen.
+keine Entity Resolution über das Handelsregister · keine Benutzerrollen · keine tägliche Taktung.
 
-**Ansprechpartner sind gebaut** (`scanner/enrich.py`, ADR-0007 mit Nachtrag), aber ausdrücklich
-**nicht als Stufe im Lauf**: Sie entstehen nur auf Abruf für einen konkreten Anruf.
+**Die Websuche nach Personen war bis zum 13.09.2026 ausgeschlossen.** Sie ist es nicht mehr, aber
+in engen Grenzen: Gelesen wird die Website des Unternehmens selbst, nach geprüfter robots.txt und
+ohne Impressum; berufliche Netzwerke, Bewertungsportale und Auskunfteien bleiben gesperrt
+(ADR-0032). Eine neue Quelle wird **niemals** ohne den Ablauf `quelle-pruefen` freigeschaltet.
+
+**Ansprechpartner laufen seit ADR-0030 im Lauf mit** (`scanner/enrich.py`), für jede Zeile des
+Kandidatenblatts und für keine Meldung darüber hinaus. Das kehrt ADR-0007 um; die Entscheidung
+und die damit übernommene Informationspflicht nach Art. 14 DSGVO stehen dort und in `PRIVACY.md`.
+Zwei Quellen, in dieser Reihenfolge: der Artikeltext, und wenn der niemanden nennt, die Website
+des Unternehmens (ADR-0032, `scanner/firmenseite.py`).
 
 **Bei jeder Erweiterung prüfen, ob sie in dieser Liste steht. Wenn ja: notieren, nicht bauen.**
 
@@ -108,8 +115,8 @@ uv run scanner run --resume <nr>                  # unvollständigen Lauf fortse
 uv run scanner entscheiden <nr> <freigegeben|abgelehnt|zurueckgestellt|ausnahme_freigegeben>
 uv run scanner vertrieb <nr> <kontaktiert|gespraech|opportunity|gewonnen|verloren>
 
-# Ansprechpartner — NICHT Teil von `run`, läuft nur auf ausdrücklichen Abruf (ADR-0007)
-uv run scanner ansprechpartner --aus-excel        # die in der Excel mit "ja" markierten Firmen
+# Ansprechpartner — seit ADR-0030 Teil von `run`, für jede Zeile des Kandidatenblatts.
+# Diese Befehle bleiben für den Einzelfall und für Nacharbeit:
 uv run scanner ansprechpartner "<Firma>"
 uv run scanner ansprechpartner --top 12
 uv run scanner kontakte-loeschen "<Firma>"
@@ -123,6 +130,9 @@ uv run ruff check . && uv run ruff format --check . && uv run pyright && uv run 
 1. **Der Claude-Aufruf liegt hinter genau einer Datei** (`scanner/claude.py`). Dort und nur dort
    sitzen Kostenzählung, Obergrenzen-Prüfung und Modellwahl.
 2. **Nur `collect` ruft Quellwebseiten ab.** Alle anderen Stufen lesen aus SQLite.
+   Eine benannte Ausnahme seit ADR-0032: `scanner/firmenseite.py` ruft die Website des
+   jeweiligen Unternehmens ab, um einen Ansprechpartner zu finden. Das ist keine Quelle
+   für Funde — es entsteht keine Meldung und kein Anlass, nur eine Telefonauskunft.
 3. **`findings` ist anhängend.** Nie überschreiben. Gelöscht wird ausschließlich durch die
    Aufbewahrungsfristen in `scanner/loeschen.py`, und dort wird der Text geleert, nicht die Zeile
    entfernt — sonst gehen die Prüfsummen verloren, an denen ein bereits gesammelter Artikel
@@ -177,6 +187,9 @@ Alle in `docs/adr/`, Vorlage in `docs/adr/TEMPLATE.md`. Die tragenden:
 | [0027](docs/adr/ADR-0027-phase-vom-kulturbeleg-entkoppeln.md) | Die Phase ist vom Kulturbeleg entkoppelt |
 | [0028](docs/adr/ADR-0028-eintragungen-aus-der-excel-uebernehmen.md) | Eintragungen aus der Excel werden bei jedem Lauf übernommen |
 | [0029](docs/adr/ADR-0029-kennzahlen-aus-dem-artikeltext.md) | Kennzahlen zum Unternehmen aus dem Artikeltext, mit Belegpflicht |
+| [0030](docs/adr/ADR-0030-ansprechpartner-fuer-alle-kandidaten.md) | Ansprechpartner für alle Kandidaten, als Teil des Laufs — kehrt ADR-0007 um |
+| [0031](docs/adr/ADR-0031-freigegebene-zeilen-bleiben-in-der-liste.md) | Eine freigegebene Zeile bleibt in der Liste, sichtbar in der Spalte „Behalten" |
+| [0032](docs/adr/ADR-0032-firmenwebsite-als-zweite-namensquelle.md) | Firmenwebsite als zweite Namensquelle, mit Rechtsprüfung je Domain |
 
 Vollständige Liste inklusive der überholten: `ls docs/adr/`.
 
@@ -205,8 +218,8 @@ Befehlszeile. Vier Sätze wirst du regelmäßig hören:
 | „Richte alles ein" / „erste Schritte" | Ablauf `einrichten` unter `.claude/skills/`. Prüft was fehlt, installiert nach, erzeugt den ersten Bericht |
 | „Starte den Lauf" | **In einem eigenen Fenster starten, nie direkt** — deine Befehle laufen höchstens zehn Minuten, ein Lauf braucht länger. Windows: `powershell -Command "Start-Process powershell -ArgumentList '-NoExit','-File','scripts\lauf-starten.ps1'"` — der Umweg über `powershell -Command` ist nötig, weil dein Werkzeug dort als Git-Bash laufen kann, das `Start-Process` nicht kennt. Der Bericht öffnet sich am Ende von selbst |
 | „Prüf mal diese Quelle" / „Können wir X dazunehmen" | Ablauf `quelle-pruefen` unter `.claude/skills/`. **Niemals eine Quelle aktiv schalten ohne die Rechtsprüfung** — auch nicht auf ausdrückliche Bitte |
-| „Warum steht bei Firma Y kein Name?" | In der Excel steht „kein Name gefunden" mit Grund. Bei etwa jeder dritten Firma ist das normal (14 von 20, gemessen 16.08.2026) — nicht als Fehler behandeln |
-| „Bleiben meine Eintragungen erhalten?" | Ja, seit ADR-0028: „Ihre Entscheidung", „Stand im Vertrieb" und „Ihre Notiz" werden beim nächsten Lauf aus der letzten Mappe übernommen. Bedingung: Datei gespeichert, geschlossen, Spalte `Fund-Nr.` unangetastet. Die Spalte „Person gesucht?" gehört ausdrücklich **nicht** dazu |
+| „Warum steht bei Firma Y kein Name?" | In der Excel steht „kein Name im Artikeltext". Bei etwa zwei von drei Firmen ist das normal (14 von 20, gemessen 16.08.2026) — nicht als Fehler behandeln, die Meldung nennt schlicht niemanden |
+| „Bleiben meine Eintragungen erhalten?" | Ja, seit ADR-0028: „Ihre Entscheidung", „Stand im Vertrieb" und „Ihre Notiz" werden beim nächsten Lauf aus der letzten Mappe übernommen. Bedingung: Datei gespeichert, geschlossen, Spalte `Fund-Nr.` unangetastet. Die Spalte „Behalten" gehört nicht dazu — sie ist eine Anzeige und zeigt an, dass „Ihre Entscheidung" auf „freigegeben" steht (ADR-0031) |
 | „Das kostet zu viel" | `max_kosten_usd` in `config/lauf.yaml` senken, oder `effort` in `config/modelle.yaml` von `high` auf `medium` (halbiert die Bewertungskosten, siehe `docs/kunde/UEBERGABE.md`) |
 
 **Drei Dinge, die im Betrieb anders wiegen als in der Entwicklung:**

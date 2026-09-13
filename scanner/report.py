@@ -48,7 +48,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 
 from jinja2 import Template
 from openpyxl import Workbook, load_workbook
@@ -57,7 +57,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.properties import PageSetupProperties
 from openpyxl.worksheet.worksheet import Worksheet
 
-from scanner import excel, kennzahlen, loeschen
+from scanner import classify, enrich, excel, kennzahlen, loeschen
 from scanner.anhaeufung import STATUS_NEU, effektiver_zustand, firma_gemeldet
 from scanner.claude import (
     BudgetUeberschritten,
@@ -625,6 +625,31 @@ class Betriebsstatus:
     offene_einheiten: int = 0
 
 
+# Entscheidungen des Lesers, die eine Zeile in der Liste halten (ADR-0031).
+# `ausnahme_freigegeben` gehört dazu: Es ist dieselbe Handlung -- ein Mensch
+# hat diesen Fall ausdrücklich hereingeholt, hier nur an der Ausschlussregel
+# vorbei (ADR-0013). Eine Zeile wieder verschwinden zu lassen, für die jemand
+# den Ausschluss überstimmt hat, wäre die unfreundlichste aller Auslegungen.
+BEHALTEN_ENTSCHEIDUNGEN = frozenset({"freigegeben", "ausnahme_freigegeben"})
+
+# Was in der Spalte „Ansprechpartner“ steht, wenn gesucht wurde und der Artikel
+# niemanden nennt. Eine leere Zelle liest sich wie „dort arbeitet niemand“, und
+# der frühere Text „auf Anfrage“ wäre seit ADR-0030 schlicht falsch: Gefragt
+# wurde für jede Zeile, es gibt nur nichts zu finden.
+KEIN_NAME_IM_TEXT = "kein Name im Artikeltext"
+
+# Und wenn die Firmenerkennung (ADR-0020) keinen Eintrag herstellen konnte:
+# Dann gibt es niemanden, bei dem gesucht werden könnte -- weder maschinell noch
+# auf Zuruf. Gemessen am 13.09.2026: 8 von 74 Zeilen, meist Sammelmeldungen über
+# mehrere Unternehmen oder Einrichtungen ohne feste Rechtsform.
+KEINE_FIRMA_ZUGEORDNET = "Firma nicht eindeutig zugeordnet"
+
+
+def behalten(zeile: KandidatZeile) -> bool:
+    """Whether this row stays in the list because the reader decided so."""
+    return zeile.reviewstatus in BEHALTEN_ENTSCHEIDUNGEN
+
+
 @dataclass(frozen=True)
 class KandidatZeile:
     """One row of the Kandidaten sheet, in exactly the column order of
@@ -689,12 +714,11 @@ class KandidatZeile:
         return (
             self.rang,
             self.firma,
-            # Spalte „Person gesucht?“ — der Zustand wird abgeleitet, nicht
-            # gespeichert. Liegt ein Name vor, war die Frage gestellt und ist
-            # beantwortet; sonst bleibt die Zelle leer und das Auswahlfeld
-            # benutzbar. Eine eigene Datenbankspalte dafür wäre eine zweite
-            # Wahrheit über denselben Sachverhalt.
-            "erledigt" if self.ansprechpartner else "",
+            # Spalte „Behalten“ — abgeleitet aus „Ihre Entscheidung“, nicht
+            # selbst gespeichert und keine Eingabe. Ein eigenes Merkmal dafür
+            # wäre eine zweite Wahrheit über denselben Sachverhalt: Freigegeben
+            # IST der Grund, warum die Zeile bleibt (ADR-0031).
+            "ja" if behalten(self) else "",
             self.kennzahlen or kennzahlen.LEER_HINWEIS,
             excel.klartext(self.kategorie, excel.KATEGORIE_KLARTEXT),
             self.urteil,
@@ -704,18 +728,11 @@ class KandidatZeile:
             self.aufhaenger,
             self.belegzitat,
             self.quelle_url,
-            # An empty cell here reads as "nobody works there". The name is
-            # simply not retrieved yet -- deliberately, because a name is only
-            # created for a call somebody actually intends to make (PRIVACY.md).
-            # So the cell says how to get it instead of saying nothing.
-            # Was hier stand, war der Terminal-Befehl für den Betreiber -- in einem
-            # Kundendokument liest der Empfänger eine Anweisung, die er weder
-            # ausführen kann noch soll.
-            #
-            # Die oberen Ränge bringen ihren Namen mit (enrich.automatisch_top),
-            # damit der Leser ohne Rückfrage arbeiten kann. Weiter unten steht
-            # dieser Hinweis: kurz, und ohne den Eindruck, für jede Zeile
-            # nachfragen zu müssen.
+            # An empty cell here reads as "nobody works there", so the cell
+            # says why it is empty instead of saying nothing. Seit ADR-0030
+            # wird für jede Zeile gesucht; „auf Anfrage“ bleibt deshalb nur für
+            # den Fall, dass die Suche abgeschaltet ist -- dann ist es die
+            # zutreffende Auskunft und kein Hinweis auf eine leere Quelle.
             self.ansprechpartner or "auf Anfrage",
             self.rolle,
             self.neu,
@@ -1274,7 +1291,9 @@ def _ist_neu(conn: sqlite3.Connection, company_id: int | None, aktuelle_assessme
     return effektiver_zustand(conn, company_id) == STATUS_NEU
 
 
-def _legenden_kontakt_abschnitte() -> list[tuple[str, list[tuple[str, str]]]]:
+def _legenden_kontakt_abschnitte(
+    config_dir: Path | None = None,
+) -> list[tuple[str, list[tuple[str, str]]]]:
     """The contact section of the Legende sheet (ADR-0007 addendum).
 
     Lives on that sheet rather than in a separate document because it is needed
@@ -1292,30 +1311,45 @@ def _legenden_kontakt_abschnitte() -> list[tuple[str, list[tuple[str, str]]]]:
                     "Quelllink direkt in der Zeile. Sie können also sofort loslegen.",
                 ),
                 (
-                    "Warum nicht bei allen?",
-                    "Namen werden bewusst nicht für die ganze Liste gesammelt. Jede "
-                    "gespeicherte Person muss nach Art. 14 DSGVO binnen eines Monats "
-                    "informiert werden — wer hundert Namen vorhält und zehn anruft, müsste "
-                    "neunzig Menschen ohne Anlass anschreiben. Deshalb nur so viele, wie "
-                    "realistisch angerufen werden.",
+                    "Für wen ermittelt?",
+                    "Für jede Firma, die in dieser Liste steht — und für keine darüber "
+                    "hinaus. Jede gespeicherte Person muss nach Art. 14 DSGVO binnen eines "
+                    "Monats informiert werden, auch wenn Sie nie anrufen. Der Wortlaut "
+                    "dafür steht weiter unten auf diesem Blatt.",
                 ),
                 (
                     "Woher sie stammen",
-                    "Ausschließlich aus dem Artikel, der auch den Anlass trägt — kein "
-                    "Impressum, kein LinkedIn, keine Suche im Netz, keine erratenen "
-                    "E-Mail-Adressen. Jeder Name wird maschinell gegen den Artikeltext "
+                    "Zuerst aus dem Artikel, der auch den Anlass trägt. Nennt die Meldung "
+                    "niemanden, dann von der Website des Unternehmens — von den Seiten, auf "
+                    "denen es seine Leitung selbst vorstellt. Kein Impressum, kein LinkedIn, "
+                    "kein Bewertungsportal, keine Auskunftei, keine erratenen "
+                    "E-Mail-Adressen. Jeder Name wird maschinell gegen den gelesenen Text "
                     "geprüft: Was dort nicht wörtlich steht, erscheint hier nicht.",
                 ),
                 (
-                    "Steht „auf Anfrage“?",
-                    "Dann liegt der Fall weiter unten in der Rangfolge und hat noch keinen "
-                    "Namen. Wenn Sie ihn trotzdem brauchen, genügt eine kurze Nachricht — "
-                    "das ist die Ausnahme, nicht der Regelfall.",
+                    "Steht „Firmenwebsite, Stand …“ dabei?",
+                    "Dann stammt der Name von der Unternehmensseite, nicht aus der Meldung. "
+                    "Er gehört zur Firma, aber nicht unbedingt zu diesem Anlass, und er ist "
+                    "so aktuell wie die Website am genannten Tag war.",
+                ),
+                (
+                    "Steht ein Monat hinter dem Namen?",
+                    "Dann stammt der Name aus einer anderen Meldung zu derselben Firma, "
+                    "nicht aus der Meldung dieser Zeile. Er passt zur Firma, aber nicht "
+                    "unbedingt zu diesem Anlass — beim Anruf lohnt die Rückfrage, ob die "
+                    "Person dafür die richtige ist.",
+                ),
+                (
+                    "Steht „kein Name im Artikeltext“?",
+                    "Dann wurde gesucht und der Artikel nennt niemanden namentlich. Das "
+                    "ist bei etwa zwei von drei Meldungen so und kein Fehler — Presse "
+                    "berichtet Ereignisse, nicht Zuständigkeiten.",
                 ),
                 (
                     "Wie lange gespeichert",
-                    "30 Tage, danach wird der Eintrag automatisch gelöscht. Wenn Sie einen "
-                    "Namen früher gelöscht haben wollen, genügt eine kurze Nachricht.",
+                    f"{loeschen.fristen(config_dir)['ansprechpartner']} Tage, danach wird "
+                    "der Eintrag automatisch gelöscht. Wenn Sie einen Namen früher gelöscht "
+                    "haben wollen, genügt eine kurze Nachricht.",
                 ),
                 (
                     "Widerspruch",
@@ -1349,6 +1383,25 @@ def _legenden_kontakt_abschnitte() -> list[tuple[str, list[tuple[str, str]]]]:
     ]
 
 
+def _mit_herkunft(zeile: sqlite3.Row) -> str:
+    """The name, plus where it came from when that is not the article.
+
+    A name from the company's own website is a different kind of statement than
+    one from the news item this row is about: it fits the company, not
+    necessarily the occasion, and it is as current as the website happens to be.
+    Both facts belong in the cell, not in a footnote nobody reads -- whoever
+    picks up the phone decides in that second whether to ask for this person.
+    """
+    name = str(zeile["name"])
+    if str(zeile["herkunft"] or "artikel") != "firmenseite":
+        return name
+    stand = str(zeile["abgerufen_am"] or "")[:10]
+    if len(stand) == 10:
+        datum = f"{stand[8:10]}.{stand[5:7]}.{stand[:4]}"
+        return f"{name} (Firmenwebsite, Stand {datum})"
+    return f"{name} (Firmenwebsite)"
+
+
 def _ansprechpartner(
     conn: sqlite3.Connection, company_id: int | None, finding_id: int | None = None
 ) -> tuple[str, str]:
@@ -1362,9 +1415,10 @@ def _ansprechpartner(
     with the occasion.
 
     The company-wide fallback existed until 16.08.2026 and did exactly what the
-    paragraph above warns against; an external review reproduced it. Removed
-    rather than narrowed: there is no case where a name from event A belongs
-    beside event B.
+    paragraph above warns against; an external review reproduced it. It is back
+    since 13.09.2026 (ADR-0030), but no longer wordless: a name from another
+    month carries the month it was named in, so the reader sees the distance
+    between the person and the occasion instead of having to guess it.
 
     Expired contacts are excluded here as well, independently of whether the
     deletion pass has run. A retention period that only holds when a separate
@@ -1375,10 +1429,10 @@ def _ansprechpartner(
     on purpose. The first version of this filter let `loeschen_ab IS NULL` pass,
     meaning to spare hypothetical legacy rows; the effect was the opposite of a
     retention period, because such a row is never deleted and always shown. With
-    a binding 30 days, a missing date is a defect, not a licence.
+    a binding retention period, a missing date is a defect, not a licence.
 
     Two empty strings when nothing is stored — the report stays complete either
-    way, and the candidate sheet fills the blank with the retrieval command.
+    way, and the candidate sheet says why the cell is empty.
     """
     if company_id is None:
         return "", ""
@@ -1386,7 +1440,7 @@ def _ansprechpartner(
     zeile = None
     if finding_id is not None:
         zeile = conn.execute(
-            """SELECT name, rolle FROM contacts
+            """SELECT name, rolle, herkunft, abgerufen_am FROM contacts
                WHERE finding_id = ?
                  AND loeschen_ab IS NOT NULL AND loeschen_ab > ?
                ORDER BY ermittelt_am DESC, id DESC LIMIT 1""",
@@ -1405,7 +1459,7 @@ def _ansprechpartner(
         # November-Ereignis stehen, während der Normalfall -- mehrere Meldungen
         # zu einem laufenden Vorgang -- weiter funktioniert.
         zeile = conn.execute(
-            """SELECT k.name, k.rolle FROM contacts k
+            """SELECT k.name, k.rolle, k.herkunft, k.abgerufen_am FROM contacts k
                JOIN findings f_kontakt ON f_kontakt.id = k.finding_id
                JOIN findings f_anzeige ON f_anzeige.id = ?
                WHERE k.company_id = ?
@@ -1416,8 +1470,42 @@ def _ansprechpartner(
             (finding_id, company_id, heute),
         ).fetchone()
     if zeile is None:
+        # Dritte Stufe, ergänzt am 13.09.2026 mit ADR-0030: irgendein noch
+        # gültiger Name derselben Firma, aus einer Meldung eines anderen Monats.
+        #
+        # Vorher endete die Suche hier, und das war richtig, solange Namen nur
+        # auf Abruf und für 30 Tage entstanden. Seit Namen für jede Zeile
+        # ermittelt und 180 Tage gehalten werden, ist es falsch: Gemessen an der
+        # Datenbank vom 13.09.2026 lagen 72 Namen zu 38 Firmen vor, alle aus
+        # Meldungen vom August -- die Mappe zeigte keinen einzigen davon und
+        # hätte für dieselben Firmen „kein Name im Artikeltext“ behauptet.
+        #
+        # Der Einwand, der die Monatsregel begründet hat, bleibt gültig: Eine im
+        # Juli genannte Person gehört nicht wortlos neben ein November-Ereignis.
+        # Deshalb steht die Herkunft beim Namen, statt ihn wegzulassen -- wer
+        # anruft, sieht sofort, dass die Angabe älter ist als der Anlass.
+        zeile = conn.execute(
+            """SELECT k.name, k.rolle, k.herkunft, k.abgerufen_am,
+                      COALESCE(f.seite_alter, f.gefunden_am) AS stand
+               FROM contacts k
+               LEFT JOIN findings f ON f.id = k.finding_id
+               WHERE k.company_id = ?
+                 AND k.loeschen_ab IS NOT NULL AND k.loeschen_ab > ?
+               ORDER BY k.ermittelt_am DESC, k.id DESC LIMIT 1""",
+            (company_id, heute),
+        ).fetchone()
+        if zeile is not None:
+            if str(zeile["herkunft"] or "artikel") == "firmenseite":
+                return _mit_herkunft(zeile), str(zeile["rolle"] or "")
+            stand = str(zeile["stand"] or "")[:7]
+            zusatz = ""
+            if len(stand) == 7:
+                monat, jahr = stand[5:7], stand[:4]
+                zusatz = f" (genannt in einer Meldung vom {monat}/{jahr})"
+            return f"{zeile['name']}{zusatz}", str(zeile["rolle"] or "")
+    if zeile is None:
         return "", ""
-    return str(zeile["name"]), str(zeile["rolle"] or "")
+    return _mit_herkunft(zeile), str(zeile["rolle"] or "")
 
 
 # ------------------------------------------------------------ operating facts
@@ -1560,12 +1648,19 @@ def _offene_einheiten(conn: sqlite3.Connection, run_id: int) -> int:
     handful of unusable model answers leaves a countable one. Only the newest
     attempt per finding counts -- a finding that failed once and succeeded on
     retry is not open.
+
+    Die Stufe `enrich` bleibt aussen vor (ADR-0030). Sie scheitert an einer
+    Meldung, die vollständig bewertet ist und im Blatt steht — es fehlt nur ein
+    Name. Würde sie mitgezählt, meldete der Banner „Meldungen konnten nicht
+    bewertet werden“ für Zeilen, die der Leser vor sich sieht; gemessen an einem
+    Lauf mit zwölf Kandidaten stand dort „13 von 12“.
     """
     if not _tabelle_vorhanden(conn, "item_attempts"):
         return 0
     zeile = conn.execute(
         """SELECT COUNT(*) FROM item_attempts ia
            WHERE ia.run_id = ?
+             AND ia.stufe <> 'enrich'
              AND ia.status IN ('permanent_error', 'retryable_error')
              AND ia.id = (SELECT MAX(neu.id) FROM item_attempts neu
                           WHERE neu.object_type = ia.object_type
@@ -2825,10 +2920,16 @@ def run(
     # One real occurrence gets one place in the ranking even when several
     # sources reported it. Without an event association, fall back to one row
     # per company; unknown-company rows remain independent findings.
+    #
+    # ADR-0031: Eine Zeile, die der Leser freigegeben hat, ist von dieser Regel
+    # ausgenommen. Sonst verschwände sie in der Woche, in der zur selben Firma
+    # eine neue Meldung eintrifft -- und mit ihr der Aufhänger, die Notiz und
+    # der Grund, warum sie freigegeben wurde. Die Firma steht dann zweimal im
+    # Blatt: einmal der neue Fund, einmal der behaltene. Das ist gewollt.
     eindeutige_kandidaten: list[KandidatZeile] = []
     bekannte_gruppen: set[str] = set()
     for kandidat in kandidaten:
-        if kandidat.gruppenschluessel in bekannte_gruppen:
+        if kandidat.gruppenschluessel in bekannte_gruppen and not behalten(kandidat):
             continue
         bekannte_gruppen.add(kandidat.gruppenschluessel)
         eindeutige_kandidaten.append(kandidat)
@@ -2849,19 +2950,68 @@ def run(
             k.urteil == URTEIL_KLARTEXT["kein_zielsignal"] and (k.anlassart or "keine") == "keine"
         )
 
-    anzahl_ohne_anlass = sum(1 for k in kandidaten if _ohne_anlass_und_beleg(k))
-    kandidaten = [k for k in kandidaten if not _ohne_anlass_und_beleg(k)]
+    def _faellt_weg(k: KandidatZeile) -> bool:
+        return _ohne_anlass_und_beleg(k) and not behalten(k)
+
+    anzahl_ohne_anlass = sum(1 for k in kandidaten if _faellt_weg(k))
+    kandidaten = [k for k in kandidaten if not _faellt_weg(k)]
     # 0 means "no limit" (ADR-0023). The old max(1, ...) silently turned 0 into
     # a one-row report, which is the worst possible reading of "show me
     # everything" -- so the zero case is handled before the clamp.
     max_kandidaten = int(lauf_cfg.get("bericht", {}).get("max_kandidaten", 10) or 0)
     if max_kandidaten > 0:
-        kandidaten = kandidaten[:max_kandidaten]
+        # Freigegebene Zeilen zählen nicht gegen die Obergrenze. Eine Grenze
+        # soll die Liste kurz halten, nicht die Fälle entfernen, für die sich
+        # der Leser bereits entschieden hat.
+        kandidaten = kandidaten[:max_kandidaten] + [
+            k for k in kandidaten[max_kandidaten:] if behalten(k)
+        ]
 
     # Der Rang wird erst hier vergeben — nach Sortierung und Dublettenfilterung.
     # Er ist die Zahl, mit der im Gespräch gearbeitet wird: "Rang 3" ist eine
     # Aussage, "0,514" ist ein Rechenwert.
     kandidaten = [replace(k, rang=i) for i, k in enumerate(kandidaten, start=1)]
+
+    # ADR-0030: Ansprechpartner für jede Zeile, die im Blatt landet -- hier und
+    # nicht früher. Die Liste steht erst an dieser Stelle fest: sortiert,
+    # entdoppelt, gefiltert, begrenzt. Eine Suche davor würde Namen zu
+    # Meldungen speichern, die nie jemand zu sehen bekommt.
+    #
+    # Der Aufruf kostet Geld, aber nur beim ersten Mal je Firma: `enrich.run`
+    # antwortet aus dem Bestand, sobald ein Name gespeichert ist, und die Frist
+    # steht seit demselben Beschluss bei 180 Tagen.
+    if kandidaten:
+        enrich_ergebnis = enrich.fuer_kandidaten(
+            conn,
+            run_id,
+            [(int(k.company_id), k.firma) for k in kandidaten if k.company_id],
+            config_dir=config_dir,
+            # Dieselbe Tür wie jeder andere Aufruf (Projektregel 1): Der Adapter
+            # zählt Kosten und prüft die Obergrenze, und die Rolle entscheidet
+            # das Modell — hier also Haiku, nicht das Modell des Aufhängers.
+            # `cast`, weil beide Module denselben Adapter über ein eigenes
+            # Protokoll beschreiben: hier mit **kwargs, in `classify` mit den
+            # Schlüsselwörtern einzeln. Zur Laufzeit ist es dasselbe Objekt.
+            claude_adapter=cast("classify.ClaudeCaller", adapter),
+        )
+        # Ob wirklich gesucht wurde, entscheidet den Text in der leeren Zelle --
+        # und zwar je Firma. Ohne diese Unterscheidung behauptet die Mappe eine
+        # Suche, die bei abgeschalteter Stufe nie stattgefunden hat oder die an
+        # einem fehlenden Schlüssel gescheitert ist.
+        # Neu aus der Datenbank lesen statt die Rückgabe zu verwenden:
+        # `_ansprechpartner` entscheidet, welcher gespeicherte Name zu DIESER
+        # Zeile passt (gleicher Fund, sonst gleicher Erhebungsmonat). Diese
+        # Zuordnung gehört an eine Stelle, nicht an zwei.
+        mit_namen: list[KandidatZeile] = []
+        for kandidat in kandidaten:
+            name, rolle = _ansprechpartner(conn, kandidat.company_id, kandidat.nummer)
+            if not name:
+                if kandidat.company_id is None:
+                    name = KEINE_FIRMA_ZUGEORDNET
+                elif kandidat.company_id in enrich_ergebnis.gesucht:
+                    name = KEIN_NAME_IM_TEXT
+            mit_namen.append(replace(kandidat, ansprechpartner=name, rolle=rolle))
+        kandidaten = mit_namen
 
     aufhaenger_modell = str(modelle_cfg["rollen"]["aufhaenger"]["modell"])
     # REPLACED 10.08.2026 (ADR-0025). This used to be a numeric threshold on
@@ -3097,7 +3247,7 @@ def run(
 
     wb = Workbook()
     wb.properties.creator = "Hoffmann Digital Solutions"
-    wb.properties.title = "Transformation Signal Scanner — Wochenbericht"
+    wb.properties.title = "Transformations-Radar — Wochenbericht"
     wb.properties.subject = "Priorisierte Transformationssignale für Leadership Choices"
     wb.properties.description = (
         "Operative Excel-Ansicht; Datenbank, Quellen und Bewertungen bleiben maßgeblich."
@@ -3246,7 +3396,7 @@ def run(
         ],
         wertetabellen=_legenden_wertetabellen(scoring_cfg, lauf_cfg),
         beispiel=_legenden_beispiel(kandidaten, scoring_cfg, lauf_cfg),
-        kontakt_abschnitte=_legenden_kontakt_abschnitte(),
+        kontakt_abschnitte=_legenden_kontakt_abschnitte(config_dir),
     )
 
     ws_messung = wb.create_sheet(BLATT_TECHNIK)

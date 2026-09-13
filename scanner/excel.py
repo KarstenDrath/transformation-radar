@@ -64,11 +64,6 @@ RAHMEN = Border(left=_DUENN, right=_DUENN, top=_DUENN, bottom=_DUENN)
 ENTSCHEIDUNGEN = ["offen", "freigegeben", "abgelehnt", "zurueckgestellt", "ausnahme_freigegeben"]
 VERTRIEBSSTAENDE = ["", "kontaktiert", "gespraech", "opportunity", "gewonnen", "verloren"]
 
-# Nur „ja“ ist auswählbar. „erledigt“ und „kein Name gefunden“ schreibt das
-# System zurück, nachdem es gesucht hat — sie sind ein Ergebnis und keine
-# Eingabe, und wer sie selbst einträgt, bekommt trotzdem keinen Namen.
-PERSON_GESUCHT = ["ja"]
-
 
 @dataclass(frozen=True)
 class Spalte:
@@ -117,19 +112,23 @@ KANDIDATEN_SPALTEN: tuple[Spalte, ...] = (
         "Ein eigener Arbeitsschritt bestimmt das, bevor irgendeine Ausschlussregel "
         "greift.,",
     ),
-    # Die einzige Spalte, die das System LIEST statt nur schreibt. Sie steht an
-    # dritter Stelle, weil `freeze_panes` auf D steht: Damit bleiben Rang,
-    # Unternehmen und diese Spalte beim Blättern nach rechts stehen — man kreuzt
-    # dort an, wo man liest, ohne die Zeile aus den Augen zu verlieren.
+    # Steht an dritter Stelle, weil `freeze_panes` auf D steht: Damit bleiben
+    # Rang, Unternehmen und diese Spalte beim Blättern nach rechts stehen.
+    #
+    # Bis zum 13.09.2026 war das die einzige Spalte, die das System LIEST — dort
+    # wurde angekreuzt, zu welcher Firma ein Name gesucht werden sollte. Seit
+    # ADR-0030 werden Namen für jede Zeile ermittelt, die Frage hat sich damit
+    # erledigt. Jetzt zeigt die Spalte an, WARUM eine Zeile noch da ist.
     Spalte(
-        "Person gesucht?",
-        17,
+        "Behalten",
+        12,
         "mitte",
-        "Ihre Spalte. Tragen Sie „ja“ ein, wenn Sie zu dieser Firma den Ansprechpartner "
-        "brauchen. Dann die Datei speichern und schließen und Bescheid geben — der Name "
-        "erscheint danach in der Spalte „Ansprechpartner“ derselben Zeile. "
-        "„erledigt“ heißt: schon geholt. „kein Name gefunden“ heißt: gefragt, aber die "
-        "Quelle nennt niemanden namentlich — hier müssen Sie selbst schauen.",
+        "„ja“ heißt: Diese Zeile steht hier, weil Sie sie in „Ihre Entscheidung“ auf "
+        "„freigegeben“ gesetzt haben. Sie bleibt dann in jeder weiteren Liste — auch "
+        "wenn zur selben Firma eine neuere Meldung dazukommt und auch wenn sie sonst "
+        "aus der Liste gefallen wäre. Ihre Notiz bleibt an ihr hängen. "
+        "Diese Spalte ist eine Anzeige, kein Eingabefeld: Gesteuert wird sie über "
+        "„Ihre Entscheidung“.",
     ),
     # Direkt hinter dem Firmennamen und damit die erste Spalte, die beim
     # Blättern nach rechts wegwandert: Die Größe entscheidet mit, ob sich ein
@@ -227,10 +226,19 @@ KANDIDATEN_SPALTEN: tuple[Spalte, ...] = (
         "Ansprechpartner",
         24,
         "text",
-        "Der Name wird erst auf Ihre Anfrage ermittelt, nicht auf Vorrat gespeichert. "
-        "Steht hier „auf Anfrage“, sagen Sie einfach kurz Bescheid, für welche Firmen "
-        "Sie den Ansprechpartner brauchen. Was Sie beim Anruf sagen müssen, steht im "
-        "Blatt „Legende“.",
+        "Wird für jede Zeile dieser Liste ermittelt: zuerst aus dem Artikeltext, und wenn "
+        "die Meldung niemanden nennt, von der Website des Unternehmens. "
+        "Steht hinter dem Namen „Firmenwebsite, Stand …“, stammt er von dort — er gehört "
+        "dann zur Firma, aber nicht unbedingt zu diesem Anlass. "
+        "Steht hier „kein Name im Artikeltext“, hat auch die Website nichts hergegeben: "
+        "keine auffindbare Seite, eine gesperrte Seite oder niemand namentlich genannt. "
+        "„Firma nicht eindeutig zugeordnet“ heißt: Die Meldung nennt kein einzelnes "
+        "Unternehmen, zu dem gesucht werden könnte — etwa bei einem Bericht über mehrere "
+        "Firmen zugleich. "
+        "Steht hinter dem Namen „genannt in einer Meldung vom …“, stammt er aus einer "
+        "anderen, älteren Meldung zu derselben Firma — er passt dann zur Firma, aber nicht "
+        "unbedingt zu diesem Anlass. "
+        "Was Sie beim Anruf sagen müssen, steht im Blatt „Legende“.",
     ),
     Spalte(
         "Rolle",
@@ -544,7 +552,7 @@ def schreibe_uebersicht(
 
     _logos_einsetzen(ws)
 
-    ws.cell(2, 2, "Transformation Signal Scanner")
+    ws.cell(2, 2, "Transformations-Radar")
     ws.cell(2, 2).font = Font(name=SCHRIFT, size=22, bold=True, color=BLAU_DUNKEL)
     ws.cell(3, 2, f"Wochenbericht vom {heute.strftime('%d.%m.%Y')}   ·   Lauf {run_id}")
     ws.cell(3, 2).font = Font(name=SCHRIFT, size=11, color=GRAU_TEXT)
@@ -595,7 +603,8 @@ def schreibe_uebersicht(
     #    drifted: the sheet was reordered on 12.08.2026, the letters were not,
     #    and three of the four live tiles pointed at columns whose values they
     #    could never match -- "Kriterium belegt" counted "Passt zum Kriterium"
-    #    in the column "Person gesucht?" and therefore always showed 0. Nothing
+    #    in the column that used to be "Person gesucht?" and therefore always
+    #    showed 0. Nothing
     #    failed, because a COUNTIF that matches nothing is a valid formula.
     def bereich(kopf: str) -> str:
         spalte = _spalte(kopf)
@@ -792,9 +801,7 @@ def schreibe_kandidaten(
         # anders als ein Hinweis am Blattanfang, den man wegscrollt. Dieselben
         # Texte stehen zusätzlich im Blatt „Legende“ zum Nachlesen und Drucken.
         if spalte.erklaerung:
-            notiz = Comment(
-                f"{spalte.kopf}\n\n{spalte.erklaerung}", "Transformation Signal Scanner"
-            )
+            notiz = Comment(f"{spalte.kopf}\n\n{spalte.erklaerung}", "Transformations-Radar")
             notiz.width = 400
             notiz.height = max(120, 22 * (len(spalte.erklaerung) // 55 + 1))
             zelle.comment = notiz
@@ -888,14 +895,13 @@ def _bedingte_formate(ws: Worksheet, erste: int, letzte: int) -> None:
 
 
 def _auswahlmenues(ws: Worksheet, erste: int, letzte: int) -> None:
-    """Drop-downs on the two columns a human owns.
+    """Drop-downs on the columns a human owns.
 
     `showErrorMessage=False` on purpose: a hard block would stop someone from
     pasting a whole column of decisions, and the CLI (`scanner entscheiden`)
     remains the authoritative path anyway. The list is guidance, not a lock.
     """
     for kopf, werte in (
-        ("Person gesucht?", PERSON_GESUCHT),
         ("Ihre Entscheidung", ENTSCHEIDUNGEN),
         ("Stand im Vertrieb", VERTRIEBSSTAENDE),
     ):

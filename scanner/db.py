@@ -24,7 +24,7 @@ from pathlib import Path
 # 10 adds `report_notizen` (ADR-0028). A whole new table needs no migration
 # function: the CREATE ... IF NOT EXISTS in SCHEMA above creates it on an
 # existing database too, and the version bump below records that it happened.
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 
 # Never hard-code an absolute path (HDS rule). The database lives beside the
 # package, in data/, which .gitignore excludes.
@@ -290,6 +290,29 @@ CREATE INDEX IF NOT EXISTS idx_generated_texts_lookup
 -- Written exclusively by `scanner ansprechpartner` (never by `scanner run`), so
 -- a row exists only for a person somebody actually intends to call. Every row
 -- carries its own absolute deletion date (ADR-0007 addendum, PRIVACY.md).
+-- Das Ergebnis der Rechtsprüfung je Firmendomain (ADR-0032).
+--
+-- Gespeichert, weil sie sonst bei jedem Lauf für jede Firma neu liefe: drei
+-- bis fünf HTTP-Abrufe je Domain, die sich Woche für Woche wiederholen und an
+-- deren Ergebnis sich selten etwas ändert. Gespeichert wird auch ein NEIN --
+-- gerade das: Eine Domain, die maschinelles Lesen untersagt, darf nicht bei
+-- jedem Lauf erneut gefragt werden, ob sie es immer noch tut.
+--
+-- `gueltig_bis` erzwingt die Wiedervorlage. Ein Nutzungsvorbehalt kann
+-- nachträglich erklärt werden, und eine Prüfung von vor einem Jahr ist keine.
+CREATE TABLE IF NOT EXISTS firmenseiten_pruefung (
+    id               INTEGER PRIMARY KEY,
+    domain           TEXT NOT NULL UNIQUE,
+    lesen_erlaubt    INTEGER NOT NULL,
+    grund            TEXT NOT NULL,
+    -- Der Wortlaut der Fundstelle, wenn es eine gibt. Ohne ihn ist ein Nein
+    -- nicht überprüfbar und niemand kann beurteilen, ob es noch stimmt.
+    fundstelle       TEXT,
+    fundstelle_url   TEXT,
+    geprueft_am      TEXT NOT NULL,
+    gueltig_bis      TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS contacts (
     id                  INTEGER PRIMARY KEY,
     company_id          INTEGER NOT NULL REFERENCES companies(id),
@@ -311,6 +334,14 @@ CREATE TABLE IF NOT EXISTS contacts (
     -- itself every time the retention rule is edited.
     loeschen_ab         TEXT,
     run_id              INTEGER,
+    -- Woher der Name stammt: 'artikel' aus dem gespeicherten Meldungstext,
+    -- 'firmenseite' von der Website des Unternehmens (ADR-0032). Die beiden
+    -- sind unterschiedlich verlässlich und unterschiedlich alt; wer anruft,
+    -- muss das sehen können.
+    herkunft            TEXT NOT NULL DEFAULT 'artikel',
+    -- Tag des Abrufs bei 'firmenseite'. Bei 'artikel' bleibt das Feld leer:
+    -- Dort ist das Alter das der Meldung, und das steht am Fund.
+    abgerufen_am        TEXT,
     ermittelt_am        TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_contacts_company ON contacts(company_id);
@@ -754,6 +785,23 @@ def _migriere_v8_zu_v9(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE findings ADD COLUMN text_geloescht_am TEXT")
 
 
+def _migriere_v10_zu_v11(conn: sqlite3.Connection) -> None:
+    """Record where a contact came from (ADR-0032).
+
+    `firmenseiten_pruefung` is a whole new table and therefore already covered
+    by SCHEMA; only the two columns have to be added here.
+
+    Existing rows default to 'artikel', and that is a statement of fact rather
+    than a convenience: every name stored before 13.09.2026 was read from an
+    article text, because no other source existed.
+    """
+    vorhandene = {zeile[1] for zeile in conn.execute("PRAGMA table_info(contacts)")}
+    if "herkunft" not in vorhandene:
+        conn.execute("ALTER TABLE contacts ADD COLUMN herkunft TEXT NOT NULL DEFAULT 'artikel'")
+    if "abgerufen_am" not in vorhandene:
+        conn.execute("ALTER TABLE contacts ADD COLUMN abgerufen_am TEXT")
+
+
 def _erstelle_aktuelle_indizes(conn: sqlite3.Connection) -> None:
     """Create indexes whose columns may not exist until after a migration."""
     conn.execute("CREATE INDEX IF NOT EXISTS idx_contacts_finding ON contacts(finding_id)")
@@ -828,6 +876,8 @@ def init_schema(conn: sqlite3.Connection) -> None:
             _migriere_v7_zu_v8(conn)
         if gespeicherte_version < 9:
             _migriere_v8_zu_v9(conn)
+        if gespeicherte_version < 11:
+            _migriere_v10_zu_v11(conn)
         conn.execute("UPDATE schema_version SET version = ?", (SCHEMA_VERSION,))
     _erstelle_aktuelle_indizes(conn)
     conn.commit()

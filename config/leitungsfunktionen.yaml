@@ -45,6 +45,29 @@ leitungsfunktionen:
   - firmenchef
   - unternehmenslenker
 
+  # Englische Entsprechungen, ergänzt am 13.09.2026 mit ADR-0032. Grund: Die
+  # zweite Namensquelle ist die Firmenwebsite, und die führt ihre Leitung im
+  # Mittelstand oft englisch — gemessen an hengst.com („Owner and Chairman of
+  # the Supervisory Board") und quadoro.com („Managing Director and Head of
+  # Asset Management"). Ohne diese Zeilen findet die Suche auf genau den Seiten
+  # nichts, für die sie gebaut wurde.
+  #
+  # Bewusst NICHT aufgenommen: „director" allein. Das trifft „Art Director" und
+  # „Sales Director" mit und wäre keine Leitungsfunktion im Sinne dieses
+  # Projekts, sondern eine Fachebene.
+  - managing director
+  - chief executive
+  - chief financial
+  - chief operating
+  - chief human
+  - chief people
+  - chairman
+  - chairwoman
+  - board member
+  - head of human resources
+  - head of people
+  - owner
+
   # Personal, Kultur, Organisation — die für dieses Projekt wichtigste Gruppe
   - personalleit
   - personalchef
