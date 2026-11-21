@@ -442,3 +442,54 @@ def test_unlesbarer_zeitbezug_verhindert_keine_kategorie(tmp_path: Path) -> None
         "SELECT ergebnis FROM assessments WHERE stufe = 'classify' ORDER BY id DESC LIMIT 1"
     ).fetchone()
     assert zeile["ergebnis"] == "zielsignal"
+
+
+class _AbgeschnittenDannGut(FakeAdapter):
+    """First answer: thinking used the whole budget, no text block left."""
+
+    def __init__(self, zweiter_gut: bool) -> None:
+        super().__init__(_payload())
+        self.zweiter_gut = zweiter_gut
+
+    def call(self, rolle: str, prompt: str, **kwargs: Any) -> Any:
+        if not self.calls or not self.zweiter_gut:
+            self.calls.append((rolle, prompt, kwargs))
+            return SimpleNamespace(
+                content=[SimpleNamespace(type="thinking", thinking="...")],
+                stop_reason="max_tokens",
+            )
+        return super().call(rolle, prompt, **kwargs)
+
+
+def test_abgeschnittene_antwort_bekommt_einen_zweiten_versuch(tmp_path: Path) -> None:
+    conn = connect(tmp_path / "scanner.db")
+    init_schema(conn)
+    run_id = _seed(conn)
+
+    adapter = _AbgeschnittenDannGut(zweiter_gut=True)
+    result = classify.run(conn, run_id, claude_adapter=adapter)
+
+    assert result == {"zielsignal": 1}
+    assert len(adapter.calls) == 2
+    # Der zweite Versuch läuft mit der eigenen Grenze aus config/modelle.yaml.
+    assert "max_tokens" not in adapter.calls[0][2]
+    assert adapter.calls[1][2]["max_tokens"] == 16000
+    status = conn.execute("SELECT status FROM item_attempts").fetchall()
+    assert [row["status"] for row in status] == ["success"]
+
+
+def test_zweimal_unbrauchbar_schreibt_den_grund_mit(tmp_path: Path) -> None:
+    conn = connect(tmp_path / "scanner.db")
+    init_schema(conn)
+    run_id = _seed(conn)
+
+    adapter = _AbgeschnittenDannGut(zweiter_gut=False)
+    result = classify.run(conn, run_id, claude_adapter=adapter)
+
+    assert result == {}
+    assert len(adapter.calls) == 2
+    zeile = conn.execute("SELECT status, fehlerklasse, fehlermeldung FROM item_attempts").fetchone()
+    assert zeile["status"] == "permanent_error"
+    assert zeile["fehlerklasse"] == "model_output_invalid"
+    assert "zwei Versuche" in zeile["fehlermeldung"]
+    assert "max_tokens" in zeile["fehlermeldung"]

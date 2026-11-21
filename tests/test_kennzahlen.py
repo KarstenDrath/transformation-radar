@@ -112,8 +112,10 @@ def test_belegte_zahlen_werden_uebernommen(tmp_path: Any) -> None:
     assert werte["umsatz"] == "748 Mio. Euro"
     assert werte["standorte"] == "27 Standorte"
     assert kennzahlen.als_text(werte) == (
-        "Mitarbeitende: rund 3.300 · Umsatz: 748 Mio. Euro · Standorte: 27 Standorte"
+        "Mitarbeitende: rund 3.300\nUmsatz: 748 Mio. Euro\nStandorte: 27 Standorte"
     )
+    # Die fertige Zelle nennt je Angabe die Herkunft.
+    assert kennzahlen.zelle(conn, ids[1]).startswith("Mitarbeitende: rund 3.300 (Artikel)\n")
 
 
 def test_zahl_ohne_wortwoertlichen_beleg_wird_verworfen() -> None:
@@ -185,7 +187,9 @@ def test_bekannte_firma_wird_nicht_erneut_gefragt(tmp_path: Any) -> None:
 
 
 def test_leere_zelle_sagt_warum() -> None:
-    assert kennzahlen.als_text(dict.fromkeys(kennzahlen.MERKMALE)) == "keine Angabe im Artikel"
+    assert (
+        kennzahlen.als_text(dict.fromkeys(kennzahlen.MERKMALE)) == "keine belegte Angabe gefunden"
+    )
 
 
 def test_fataler_fehler_schlaegt_durch(tmp_path: Any) -> None:

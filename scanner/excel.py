@@ -136,16 +136,18 @@ KANDIDATEN_SPALTEN: tuple[Spalte, ...] = (
     # eine vierte festgehaltene Spalte nähme zu viel Breite.
     Spalte(
         "Kennzahlen",
-        34,
+        38,
         "lang",
-        "Mitarbeitende, Umsatz und Standorte — ausschließlich aus dem Artikeltext gelesen, "
-        "nie geschätzt und nie aus anderem Wissen ergänzt. Jede Zahl muss mit einer "
-        "wörtlichen Textstelle belegt sein, und die Ziffern müssen im Artikel vorkommen; "
-        "sonst wird sie verworfen. "
-        "„keine Angabe im Artikel“ heißt genau das: Die Meldung nennt keine Zahl. Das ist "
-        "der häufigere Fall — gemessen an 324 Artikeln steht die Mitarbeiterzahl in 30 "
-        "Prozent, der Umsatz in 2,5 Prozent. "
-        "Einmal gefundene Zahlen bleiben der Firma erhalten und stehen auch in späteren "
+        "Mitarbeitende, Umsatz, Standorte, Sitz, Branche, Gründungsjahr und Eigentümer — "
+        "je Angabe eine Zeile, dahinter in Klammern die Herkunft: (Artikel), (Website) "
+        "oder (Wikidata). Nie geschätzt und nie aus dem Wissen des Modells ergänzt: Jede "
+        "Angabe aus Artikel oder Website muss mit einer wörtlichen Textstelle belegt sein, "
+        "und die Zahl oder das Wort selbst muss in dieser Stelle stehen; sonst wird sie "
+        "verworfen. Angaben aus Wikidata werden unverändert aus dem dortigen Eintrag "
+        "übernommen, nachdem Name und Land Deutschland geprüft sind. "
+        "„keine belegte Angabe gefunden“ heißt genau das: Keine der Quellen nennt etwas, "
+        "das sich belegen lässt. "
+        "Einmal gefundene Angaben bleiben der Firma erhalten und stehen auch in späteren "
         "Berichten, selbst wenn die neue Meldung sie nicht nennt.",
     ),
     Spalte(

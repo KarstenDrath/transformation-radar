@@ -30,6 +30,10 @@ quellenrang:
   amtlich: 1 # begruendet
   unternehmen_selbst: 2 # begruendet
   presse: 3 # begruendet
+  # Wikidata (ADR-0033): gemeinschaftlich gepflegt, mit Einzelnachweisen,
+  # aber ohne Gewähr -- gleichauf mit der Presse, unter der Angabe des
+  # Unternehmens selbst. Bei Gleichstand gewinnt die jüngere Zeile.
+  nachschlagewerk: 3 # gesetzt
   modell_ableitung: 4 # begruendet
 
 # Nach Ablauf gilt der Wert weiter, wird aber als "veraltet" gekennzeichnet
@@ -38,6 +42,10 @@ merkmale_gueltigkeit_monate:
   mitarbeiterzahl: 24 # begruendet -- Offenlegungsfrist § 325 HGB (ein Jahr) plus Pflichtangabe § 285 Nr. 7 HGB
   umsatz: 24 # begruendet -- gleiche Offenlegungslogik wie mitarbeiterzahl
   standorte: 36 # gesetzt -- Standortnetze aendern sich seltener als Personal- und Umsatzzahlen
+  gruendungsjahr: 1200 # gesetzt -- aendert sich nie; die Zahl haelt nur die Mechanik einheitlich
+  sitz_ort: 36 # gesetzt -- wie hauptsitz_land
+  branche_angabe: 36 # gesetzt -- wie branche
+  eigentuemer_angabe: 12 # gesetzt -- wie eigentuemerstruktur, aendert sich beim Anlass
   hauptsitz_land: 36 # gesetzt -- aendert sich selten
   branche: 36 # gesetzt
   finanzdienstleister: 24 # gesetzt

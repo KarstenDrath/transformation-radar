@@ -133,6 +133,9 @@ uv run ruff check . && uv run ruff format --check . && uv run pyright && uv run 
    Eine benannte Ausnahme seit ADR-0032: `scanner/firmenseite.py` ruft die Website des
    jeweiligen Unternehmens ab, um einen Ansprechpartner zu finden. Das ist keine Quelle
    für Funde — es entsteht keine Meldung und kein Anlass, nur eine Telefonauskunft.
+   Seit ADR-0033 liest derselbe Weg auch Firmenkennzahlen, und `scanner/wikidata.py` ruft
+   einzelne Wikidata-Einträge ab — ausschließlich den Pfad `Special:EntityData`, den die
+   robots.txt erlaubt, nie die gesperrte Suche.
 3. **`findings` ist anhängend.** Nie überschreiben. Gelöscht wird ausschließlich durch die
    Aufbewahrungsfristen in `scanner/loeschen.py`, und dort wird der Text geleert, nicht die Zeile
    entfernt — sonst gehen die Prüfsummen verloren, an denen ein bereits gesammelter Artikel
@@ -190,6 +193,8 @@ Alle in `docs/adr/`, Vorlage in `docs/adr/TEMPLATE.md`. Die tragenden:
 | [0030](docs/adr/ADR-0030-ansprechpartner-fuer-alle-kandidaten.md) | Ansprechpartner für alle Kandidaten, als Teil des Laufs — kehrt ADR-0007 um |
 | [0031](docs/adr/ADR-0031-freigegebene-zeilen-bleiben-in-der-liste.md) | Eine freigegebene Zeile bleibt in der Liste, sichtbar in der Spalte „Behalten" |
 | [0032](docs/adr/ADR-0032-firmenwebsite-als-zweite-namensquelle.md) | Firmenwebsite als zweite Namensquelle, mit Rechtsprüfung je Domain |
+| [0033](docs/adr/ADR-0033-kennzahlen-aus-website-und-wikidata.md) | Kennzahlen: sieben Angaben, aus Artikel, Firmenwebsite und Wikidata, je mit Herkunft |
+| [0034](docs/adr/ADR-0034-nur-transformationsfaelle-und-mindestgroesse.md) | In die Liste nur Fälle mit Phase und ab Mindestgröße (500 MA / 400 Mio. €); der Rest steht im Blatt „Aussortiert“ |
 
 Vollständige Liste inklusive der überholten: `ls docs/adr/`.
 

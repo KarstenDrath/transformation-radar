@@ -25,6 +25,28 @@ from scanner.collect import (
 from scanner.db import connect, init_schema
 from scanner.rules import _alter_in_tagen
 
+# Gestern, nicht ein festes Datum: Die Sammelstufe verwirft Artikel, die älter
+# als `max_alter_tage` aus config/lauf.yaml sind. Mit einem festen Datum
+# kippten diese Tests vierzehn Tage nach ihrem Entstehen lautlos ins Rote.
+ARTIKELDATUM = (datetime.now(UTC) - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%S")
+_GESTERN = datetime.now(UTC) - timedelta(days=1)
+_MONATE = (
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+)
+# Dasselbe Datum in der Schreibweise, in der die Websuche `page_age` liefert.
+ARTIKELDATUM_SUCHE = f"{_MONATE[_GESTERN.month - 1]} {_GESTERN.day}, {_GESTERN.year}"
+
 
 def _beitrag(titel: str, kurztext: str, *, nummer: int) -> dict[str, object]:
     return {
@@ -32,7 +54,7 @@ def _beitrag(titel: str, kurztext: str, *, nummer: int) -> dict[str, object]:
         "excerpt": {"rendered": kurztext},
         "content": {"rendered": f"<p>{kurztext} Vollständiger Artikeltext.</p>"},
         "link": f"https://beispiel.test/beitrag-{nummer}",
-        "date": "2026-08-05T10:00:00",
+        "date": ARTIKELDATUM,
     }
 
 
@@ -304,7 +326,7 @@ def _web_antwort(url: str) -> SimpleNamespace:
             {
                 "type": "web_search_tool_result",
                 "content": [
-                    {"type": "web_search_result", "url": url, "page_age": "August 5, 2026"}
+                    {"type": "web_search_result", "url": url, "page_age": ARTIKELDATUM_SUCHE}
                 ],
             },
             {
@@ -483,7 +505,7 @@ def test_web_fetch_fehler_ist_retryable_und_wird_beim_resume_neu_versucht(
                             {
                                 "type": "web_search_result",
                                 "url": "https://beispiel.test/kaputt",
-                                "page_age": "August 5, 2026",
+                                "page_age": ARTIKELDATUM_SUCHE,
                             }
                         ],
                     },

@@ -161,6 +161,20 @@ def _typisiere_anthropic_fehler(
                     + "."
                 ),
             )
+        # An empty prepaid balance arrives as 400 invalid_request_error, not as
+        # 402 -- observed 06.10.2026. Classified as a malformed request it read
+        # "HTTP 400" in the log and sent the search for the cause the wrong way.
+        if "credit balance" in _provider_error_message(fehler).lower():
+            return ClaudeAufrufFehler(
+                fehlerklasse="billing_fatal",
+                status_code=status,
+                request_id=request_id,
+                retryable=False,
+                kurzmeldung=(
+                    "Das API-Guthaben ist aufgebraucht. Bitte in der Anthropic-Konsole "
+                    "unter Plans & Billing aufladen."
+                ),
+            )
         fehlerklasse = "request_permanent"
         retryable = False
     elif status in {401, 403}:
@@ -431,6 +445,7 @@ class ClaudeAdapter:
         *,
         max_suchen: int | None = None,
         max_abrufe: int | None = None,
+        rolle_cfg: dict[str, Any] | None = None,
     ) -> list[dict[str, Any]]:
         """Search and fetch belong together: search finds the page, fetch reads it.
 
@@ -438,7 +453,9 @@ class ClaudeAdapter:
         decrypt, so without fetch there is no roh_text and the quote check has
         nothing to search in.
         """
-        w = self.modelle["werkzeuge"]
+        # A role may name its own tool versions: the current ones run only on
+        # the larger models, and a Haiku role sent them gets HTTP 400.
+        w = {**self.modelle["werkzeuge"], **((rolle_cfg or {}).get("werkzeuge") or {})}
         standort = self.lauf["suchstandort"]
         suche: dict[str, Any] = {
             "type": w["websuche"],
@@ -551,7 +568,7 @@ class ClaudeAdapter:
 
         if mit_websuche:
             anfrage["tools"] = self._werkzeuge(
-                domains, max_suchen=max_suchen, max_abrufe=max_abrufe
+                domains, max_suchen=max_suchen, max_abrufe=max_abrufe, rolle_cfg=rolle_cfg
             )
 
         # A server tool may yield ``pause_turn``. Anthropic requires sending
@@ -640,3 +657,30 @@ def json_aus_antwort(antwort: Any) -> dict[str, Any]:
         if getattr(block, "type", None) == "text":
             return json.loads(block.text)
     raise ValueError("Die Antwort enthaelt keinen Textblock mit JSON.")
+
+
+_JSON_OBJEKT_RE = re.compile(r"\{[^{}]*\}")
+
+
+def json_aus_freitext(antwort: Any) -> dict[str, Any]:
+    """The last flat JSON object anywhere in the response's text.
+
+    For calls WITH web search, where the format cannot be forced: the model
+    narrates its search in several text blocks ("Ich suche ...") and puts the
+    answer last, sometimes inside a code fence. The answer is short and flat
+    by design (one domain, one item id), so a flat-object match is enough --
+    and whatever is found is checked against the source afterwards anyway.
+    """
+    texte = [
+        str(block.text)
+        for block in getattr(antwort, "content", [])
+        if getattr(block, "type", None) == "text"
+    ]
+    for kandidat in reversed(_JSON_OBJEKT_RE.findall("\n".join(texte))):
+        try:
+            daten = json.loads(kandidat)
+        except ValueError:
+            continue
+        if isinstance(daten, dict):
+            return daten
+    raise ValueError("Die Antwort enthaelt kein JSON-Objekt.")

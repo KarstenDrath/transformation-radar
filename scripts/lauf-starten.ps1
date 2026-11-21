@@ -10,6 +10,11 @@
 #
 # Aufruf (aus Claude Code oder von Hand):
 #   Start-Process powershell -ArgumentList '-NoExit','-File','scripts\lauf-starten.ps1'
+#
+# Einen abgebrochenen Lauf fortsetzen, ohne Sammeln und Vorauswahl erneut zu
+# bezahlen:  scripts\lauf-starten.ps1 -Resume <Laufnummer>
+
+param([int]$Resume = 0)
 
 $ErrorActionPreference = 'Continue'
 $projekt = Split-Path -Parent $PSScriptRoot
@@ -44,7 +49,12 @@ if (-not $env:ANTHROPIC_API_KEY) {
     exit 1
 }
 
-uv run scanner run
+if ($Resume -gt 0) {
+    Write-Host " Setze Lauf $Resume fort."
+    uv run scanner run --resume $Resume
+} else {
+    uv run scanner run
+}
 # 0 = sauber durch, 2 = Teilergebnis (eine Quelle war nicht erreichbar) -- beides
 # ergibt eine brauchbare Mappe. Alles andere ist ein echter Fehlschlag.
 $erfolg = ($LASTEXITCODE -eq 0 -or $LASTEXITCODE -eq 2)

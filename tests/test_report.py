@@ -11,6 +11,7 @@ import pytest
 from openpyxl import load_workbook
 
 from scanner import kennzahlen, report
+from scanner.anhaeufung import schreibe_merkmal
 from scanner.claude import ClaudeAufrufFehler
 from scanner.db import connect, init_schema
 
@@ -356,17 +357,96 @@ def test_globaler_auth_fehler_stoppt_weitere_aufhaenger(tmp_path: Path) -> None:
             claude_adapter=adapter,
         )
 
-    # Jede Stufe fragt höchstens einmal: Die Namenssuche hört nach der ersten
-    # Firma auf (ADR-0030), die Kennzahlen-Stufe reicht denselben Fehler weiter
-    # und beendet den Lauf. Zwölf Kandidaten ergeben trotzdem nicht zwölf
-    # Aufrufe je Stufe.
+    # Ein einziger Aufruf: Die Kennzahlen kommen vor der Namenssuche, weil erst
+    # sie zeigen, ob eine Firma unter der Mindestgröße liegt (ADR-0034). Die
+    # Kennzahlen-Stufe reicht den Fehler weiter und beendet den Lauf, bevor die
+    # Namenssuche überhaupt beginnt. Zwölf Kandidaten ergeben trotzdem nicht
+    # zwölf Aufrufe.
     rollen = [rolle for rolle, _, _ in adapter.calls]
-    assert rollen == ["enrich", "kennzahlen"]
+    assert rollen == ["kennzahlen"]
     assert not list((tmp_path / "berichte").glob("*.xlsx"))
     fehlversuche = conn.execute(
         "SELECT DISTINCT status, fehlerklasse FROM item_attempts"
     ).fetchall()
     assert [tuple(zeile) for zeile in fehlversuche] == [("permanent_error", "auth_fatal")]
+
+
+def test_nur_faelle_mit_phase_und_ausreichender_groesse_in_der_liste(tmp_path: Path) -> None:
+    """ADR-0034: no phase or too small -> sheet "Aussortiert", with the reason."""
+    conn = connect(tmp_path / "scanner.db")
+    init_schema(conn)
+    run_id = _seed(conn)
+
+    def firma_id(name: str) -> int:
+        return int(conn.execute("SELECT id FROM companies WHERE name = ?", (name,)).fetchone()[0])
+
+    def bewertung_id(name: str) -> int:
+        return int(
+            conn.execute("SELECT id FROM assessments WHERE firma_name = ?", (name,)).fetchone()[0]
+        )
+
+    # Keine Phase erkannt.
+    conn.execute("UPDATE assessments SET kategorie = 'keine' WHERE firma_name = 'Firma 0 GmbH'")
+    # Keine Phase, aber vom Leser freigegeben: bleibt (ADR-0031).
+    conn.execute("UPDATE assessments SET kategorie = 'keine' WHERE firma_name = 'Firma 1 GmbH'")
+    conn.execute(
+        """INSERT INTO review_decisions
+           (assessment_id, entscheidung, begruendung, entschieden_von, entschieden_am)
+           VALUES (?, 'freigegeben', 'trotzdem', 'Test', '2026-08-06')""",
+        (bewertung_id("Firma 1 GmbH"),),
+    )
+    # Belegt zu klein.
+    schreibe_merkmal(
+        conn,
+        firma_id("Firma 2 GmbH"),
+        "mitarbeiterzahl",
+        "rund 220",
+        "https://example.com/2",
+        "presse",
+        "2026-08-06",
+        run_id,
+    )
+    # Belegt gross genug.
+    schreibe_merkmal(
+        conn,
+        firma_id("Firma 3 GmbH"),
+        "umsatz",
+        "2,1 Mrd. € Umsatz",
+        "https://example.com/3",
+        "presse",
+        "2026-08-06",
+        run_id,
+    )
+    conn.commit()
+
+    adapter = FakeAdapter()
+    pfad = report.run(conn, run_id, berichte_dir=tmp_path / "berichte", claude_adapter=adapter)
+    mappe = load_workbook(pfad, data_only=False)
+
+    blatt = mappe["Kandidaten"]
+    kopfzeile = next(z for z in range(1, 6) if blatt.cell(z, 1).value == "Rang")
+    kopf = [zelle.value for zelle in blatt[kopfzeile]]
+    zeilen = [
+        z for z in blatt.iter_rows(min_row=kopfzeile + 1, values_only=True) if z[0] is not None
+    ]
+    firmen = {str(z[kopf.index("Unternehmen")]) for z in zeilen}
+    assert "Firma 0 GmbH" not in firmen
+    assert "Firma 1 GmbH" in firmen
+    assert "Firma 2 GmbH" not in firmen
+    assert "Firma 3 GmbH" in firmen
+    # Die Ränge haben keine Lücke, obwohl Zeilen entfernt wurden.
+    assert [z[0] for z in zeilen] == list(range(1, len(zeilen) + 1))
+
+    aussortiert = " ".join(
+        str(zelle or "") for z in mappe["Aussortiert"].iter_rows(values_only=True) for zelle in z
+    )
+    assert "Firma 0 GmbH" in aussortiert and "keine Phase (ADR-0034)" in aussortiert
+    assert "Firma 2 GmbH" in aussortiert and "Zu klein: Mitarbeitende rund 220" in aussortiert
+
+    # Für die zu kleine Firma wird weder ein Aufhänger noch ein Name gesucht.
+    for rolle, prompt, _ in adapter.calls:
+        if rolle in {"aufhaenger", "enrich"}:
+            assert "Firma 2 GmbH" not in prompt
 
 
 def test_finalisierung_aktualisiert_reportstatus_und_laufende(tmp_path: Path) -> None:

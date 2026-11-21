@@ -200,7 +200,10 @@ bericht:
   # Gesprächsaufhänger je Kandidat erzeugen. Kostet einen Modellaufruf je Fall.
   aufhaenger_erzeugen: true
 
-  # Mitarbeiterzahl, Umsatz und Standorte aus dem Artikeltext lesen (ADR-0029).
+  # Angaben zum Unternehmen ermitteln (ADR-0029, ADR-0033): Mitarbeitende,
+  # Umsatz, Standorte, Sitz, Branche, Gründungsjahr, Eigentümer. Erst aus dem
+  # Artikeltext, dann von der Website, dann aus Wikidata -- woher genau, steht
+  # in config/kennzahlen.yaml. Dieser Schalter gilt für alle drei.
   # Ein Haiku-Aufruf je Kandidat, dessen Firma die Zahl noch nicht hat — rund
   # ein Zwanzigstel dessen, was ein Gesprächsaufhänger kostet. Einmal gefundene
   # Zahlen bleiben der Firma erhalten, die Zahl der Aufrufe sinkt also von
@@ -208,13 +211,29 @@ bericht:
   #
   # Steht der Schalter auf false, werden nur bereits gespeicherte Zahlen
   # angezeigt und keine neuen ermittelt. Die Spalte bleibt in beiden Fällen
-  # gefüllt — im Zweifel mit „keine Angabe im Artikel".
+  # gefüllt — im Zweifel mit „keine belegte Angabe gefunden".
   kennzahlen_ermitteln: true
 
   # Wie viele Kandidaten in die Excel kommen. 0 heißt: alle, sortiert nach
   # Priorität (ADR-0023 — die Rangfolge entscheidet, was zuerst gelesen wird,
   # nicht eine Abschneidung, die den Rest verbirgt).
   max_kandidaten: 0
+
+  # ADR-0034: In die Kandidatenliste kommt nur, was die Bewertung einer der
+  # drei Phasen zuordnet (Transformation beginnt, gelungen, gescheitert).
+  # Findet die Maschine keinen Transformationsanlass, findet ihn auch der
+  # Leser in aller Regel nicht -- gemessen an der Mappe vom 16.11.2026: 29 von
+  # 30 solcher Zeilen wurden von Hand abgelehnt, die dreissigste war schon
+  # freigegeben. Aussortierte Zeilen stehen mit Grund im Blatt „Aussortiert".
+  # Freigegebene Zeilen bleiben immer in der Liste (ADR-0031).
+  nur_mit_phase: true
+
+  # ADR-0034: Untergrenze der Zielgruppe. Eine belegte Angabe unter einer der
+  # beiden Grenzen genügt zum Aussortieren. Ohne belegte oder ohne lesbare
+  # Zahl bleibt die Firma in der Liste. 0 schaltet eine Grenze ab.
+  mindestgroesse:
+    mitarbeitende: 500
+    umsatz_mio_eur: 400
 
   # Für welche Urteile sich ein Gesprächsaufhänger lohnt. Fälle ohne
   # erkennbaren Menschen-Bezug bekommen keinen — das spart den teuersten

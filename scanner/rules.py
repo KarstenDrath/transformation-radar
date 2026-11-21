@@ -279,6 +279,12 @@ WHERE NOT EXISTS (
 ORDER BY f.id
 """
 
+# Every table whose rows point at an assessment. A superseded rules verdict is
+# replaced, and whatever pointed at it must move to its replacement first --
+# tests/test_rules_verweise.py checks this list against the schema, so a new table with
+# such a reference cannot be forgotten here.
+_VERWEISE_AUF_URTEILE = ("review_decisions", "sales_outcomes", "generated_texts")
+
 # The newest existing rules verdict, used to suppress a duplicate row when the
 # re-check produces exactly the same outcome. assessments stays append-only;
 # this only avoids appending noise that says nothing new.
@@ -435,15 +441,23 @@ def run(conn: sqlite3.Connection, run_id: int, config_dir: Path | None = None) -
         # wirkungslos. Die Historie zu ANDEREN Firmen bleibt unberührt; ersetzt
         # wird ausschließlich die Zeile mit exakt derselben Fassung, und die ist
         # per Definition überholt.
-        conn.execute(
-            "DELETE FROM assessments WHERE finding_id = ? AND stufe = 'rules' "
+        #
+        # Ein überholtes Urteil kann noch Verweise tragen: Seit ADR-0028 hängt
+        # eine aus der Excel übernommene Entscheidung („abgelehnt") an genau dem
+        # Urteil, das in der Mappe stand — und ein ausgeschlossener Fund steht
+        # dort mit seinem Regelurteil. Das Löschen scheiterte dann am
+        # Fremdschlüssel, und mit ihm der ganze Lauf. Die Verweise wandern
+        # deshalb auf das neue Urteil desselben Fundes, bevor das alte geht: Die
+        # Entscheidung galt dem Fund, und sie bleibt ihm erhalten. Dafür wird
+        # die neue Zeile zuerst unter einer Zwischenfassung geschrieben, weil
+        # der eindeutige Index zwei Zeilen derselben Fassung nicht zulässt.
+        fassung = f"{regel_version}@{normalisiere_firmenname(firma_name or '-')[:24]}"
+        alte = conn.execute(
+            "SELECT id FROM assessments WHERE finding_id = ? AND stufe = 'rules' "
             "AND prompt_version = ?",
-            (
-                fund["finding_id"],
-                f"{regel_version}@{normalisiere_firmenname(firma_name or '-')[:24]}",
-            ),
-        )
-        conn.execute(
+            (fund["finding_id"], fassung),
+        ).fetchone()
+        neue_id = conn.execute(
             """
             INSERT INTO assessments
                 (finding_id, stufe, ergebnis, konfidenz, begruendung, firma_name,
@@ -466,11 +480,21 @@ def run(conn: sqlite3.Connection, run_id: int, config_dir: Path | None = None) -
                 # Mit der Firma im Schlüssel ist jede Kombination aus Fund, Firma
                 # und Regelstand genau einmal vertreten. Die Historie bleibt
                 # vollständig: Die alte Zeile mit der alten Firma bleibt stehen.
-                f"{regel_version}@{normalisiere_firmenname(firma_name or '-')[:24]}",
+                fassung if alte is None else f"{fassung}~ersatz",
                 jetzt,
                 run_id,
             ),
-        )
+        ).lastrowid
+        if alte is not None:
+            for tabelle in _VERWEISE_AUF_URTEILE:
+                conn.execute(
+                    f"UPDATE {tabelle} SET assessment_id = ? WHERE assessment_id = ?",
+                    (neue_id, alte["id"]),
+                )
+            conn.execute("DELETE FROM assessments WHERE id = ?", (alte["id"],))
+            conn.execute(
+                "UPDATE assessments SET prompt_version = ? WHERE id = ?", (fassung, neue_id)
+            )
 
         if firma_name and fund["company_id"] is not None:
             hinweis = _rechtsform_hinweis(firma_name)

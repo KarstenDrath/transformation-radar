@@ -24,7 +24,7 @@ from pathlib import Path
 # 10 adds `report_notizen` (ADR-0028). A whole new table needs no migration
 # function: the CREATE ... IF NOT EXISTS in SCHEMA above creates it on an
 # existing database too, and the version bump below records that it happened.
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 
 # Never hard-code an absolute path (HDS rule). The database lives beside the
 # package, in data/, which .gitignore excludes.
@@ -55,6 +55,9 @@ CREATE TABLE IF NOT EXISTS companies (
     name                TEXT NOT NULL,
     name_normalisiert   TEXT NOT NULL UNIQUE,
     domain              TEXT,
+    -- Wikidata item id ("Q123"), verified against the item itself (ADR-0033).
+    -- Identity like the domain: found once, never searched again.
+    wikidata_id         TEXT,
     erstmals_gesehen    TEXT NOT NULL
 );
 
@@ -312,6 +315,28 @@ CREATE TABLE IF NOT EXISTS firmenseiten_pruefung (
     geprueft_am      TEXT NOT NULL,
     gueltig_bis      TEXT NOT NULL
 );
+
+-- When a company was last looked up for key figures outside the article
+-- (ADR-0033): on its website or in Wikidata. The ledger exists for the same
+-- reason as the 'kennzahlen' rows in generated_texts -- most lookups leave
+-- something missing, and without a record every run would pay for the same
+-- lookup again. Recorded per company, not per finding, because the website
+-- and the Wikidata item belong to the company. Appended, never updated: the
+-- newest row per (company, quelle) decides when to ask again.
+CREATE TABLE IF NOT EXISTS kennzahlen_abfragen (
+    id               INTEGER PRIMARY KEY,
+    company_id       INTEGER NOT NULL REFERENCES companies(id),
+    quelle           TEXT NOT NULL,
+    prompt_version   TEXT,
+    -- JSON object of what was stored, '{}' for nothing. Why it stayed empty
+    -- goes into `grund` (no domain, reading not allowed, no figures on page).
+    ergebnis         TEXT NOT NULL,
+    grund            TEXT,
+    abgefragt_am     TEXT NOT NULL,
+    run_id           INTEGER REFERENCES runs(id)
+);
+CREATE INDEX IF NOT EXISTS idx_kennzahlen_abfragen_firma
+    ON kennzahlen_abfragen(company_id, quelle, abgefragt_am DESC);
 
 CREATE TABLE IF NOT EXISTS contacts (
     id                  INTEGER PRIMARY KEY,
@@ -802,6 +827,16 @@ def _migriere_v10_zu_v11(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE contacts ADD COLUMN abgerufen_am TEXT")
 
 
+def _migriere_v11_zu_v12(conn: sqlite3.Connection) -> None:
+    """Key figures from website and Wikidata (ADR-0033).
+
+    `kennzahlen_abfragen` is a whole new table and therefore already covered by
+    SCHEMA; only the identity column on companies has to be added here.
+    """
+    if "wikidata_id" not in _spalten(conn, "companies"):
+        conn.execute("ALTER TABLE companies ADD COLUMN wikidata_id TEXT")
+
+
 def _erstelle_aktuelle_indizes(conn: sqlite3.Connection) -> None:
     """Create indexes whose columns may not exist until after a migration."""
     conn.execute("CREATE INDEX IF NOT EXISTS idx_contacts_finding ON contacts(finding_id)")
@@ -878,6 +913,8 @@ def init_schema(conn: sqlite3.Connection) -> None:
             _migriere_v8_zu_v9(conn)
         if gespeicherte_version < 11:
             _migriere_v10_zu_v11(conn)
+        if gespeicherte_version < 12:
+            _migriere_v11_zu_v12(conn)
         conn.execute("UPDATE schema_version SET version = ?", (SCHEMA_VERSION,))
     _erstelle_aktuelle_indizes(conn)
     conn.commit()

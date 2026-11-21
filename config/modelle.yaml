@@ -35,9 +35,20 @@ websuche_usd_je_suche: 0.01
 # Den Volltext, den die Belegzitat-Prüfung braucht, liefert erst der Abruf.
 # Der Abruf darf nur Adressen holen, die schon im Gespräch stehen — Suchtreffer
 # zählen ausdrücklich dazu.
+#
+# Diese Fassungen laufen nur auf Opus und Sonnet ab 4.6. Haiku 4.5 antwortet
+# darauf mit HTTP 400 und braucht die Grundfassungen -- jede Haiku-Rolle mit
+# Websuche trägt sie deshalb unter `werkzeuge` selbst (`firmenseite`,
+# `wikidata`). Beobachtet am 06.10.2026: Lauf 155 brach daran ab, und die
+# Website-Suche aus ADR-0032 hatte bis dahin keine einzige Domain gefunden.
 werkzeuge:
   websuche: web_search_20260318
   abruf: web_fetch_20260318
+
+# Grundfassungen für Modelle ohne die neuen Fassungen (Haiku 4.5).
+werkzeuge_grundfassung: &werkzeuge_grundfassung
+  websuche: web_search_20250305
+  abruf: web_fetch_20250910
 
 # "effort" steuert, wie gründlich das Modell nachdenkt, und damit Kosten und
 # Qualität. Erlaubt: low, medium, high, xhigh, max.
@@ -117,6 +128,14 @@ rollen:
     # wird nach tatsaechlichem Verbrauch (schaetze_kostenreserve gegen
     # _schreibe_kosten_fort in scanner/claude.py).
     max_tokens: 8000
+    # ERGÄNZT AM 21.11.2026: Ausgabegrenze für genau einen zweiten Versuch,
+    # wenn die erste Antwort unbrauchbar war. Derselbe Fehler wie oben trat
+    # trotz 8000 weiter auf: 33 Fehlversuche bei 25 Funden bis Lauf 156, je
+    # Lauf rund drei, und jeder machte den Lauf zum Teilergebnis. Bewusst eine
+    # eigene, feste Zahl und kein Vielfaches von max_tokens (Projektregel 8).
+    # Kosten: nur in diesen seltenen Fällen ein zweiter Aufruf, rund 0,10 bis
+    # 0,25 USD je Fall. Fehlt der Schlüssel, gibt es keinen zweiten Versuch.
+    max_tokens_wiederholung: 16000
     preis_eingabe: 3.00
     preis_ausgabe: 15.00
 
@@ -135,6 +154,8 @@ rollen:
     # gefuehrt hat. Ein Fehler hier waere besonders teuer, weil der Aufruf
     # bereits bezahlt ist, wenn die Antwort verworfen wird.
     max_tokens: 10000
+    # Zweiter Versuch nach unbrauchbarer Antwort, siehe `classify` oben.
+    max_tokens_wiederholung: 20000
     preis_eingabe: 5.00
     preis_ausgabe: 25.00
 
@@ -151,6 +172,24 @@ rollen:
       Offizielle Website eines Unternehmens bestimmen. Gibt eine Domain zurück
       oder nichts. Kein Urteil über die Firma, keine Personendaten.
     modell: claude-haiku-4-5
+    werkzeuge: *werkzeuge_grundfassung
+    max_tokens: 300
+    preis_eingabe: 1.00
+    preis_ausgabe: 5.00
+
+  # Nennt die Wikidata-Kennung eines Unternehmens (ADR-0033). Gleiches Muster
+  # wie `firmenseite`: Das Modell liefert nur eine Kennung, keinen Wert. Die
+  # Kennung wird gegen den Eintrag selbst geprüft (Name, Land Deutschland) und
+  # danach nie wieder gesucht. Die Suche über Wikidatas eigene Schnittstellen
+  # sperrt deren robots.txt, deshalb dieser Weg. Läuft nur, wenn
+  # `wikidata.aktiv` in config/kennzahlen.yaml auf true steht.
+  # Bewusst OHNE "effort" — Haiku nimmt den Parameter nicht an (HTTP 400).
+  wikidata:
+    beschreibung: >-
+      Wikidata-Kennung (Q-Nummer) eines Unternehmens bestimmen. Gibt eine
+      Kennung zurück oder nichts. Kein Urteil über die Firma, keine Werte.
+    modell: claude-haiku-4-5
+    werkzeuge: *werkzeuge_grundfassung
     max_tokens: 300
     preis_eingabe: 1.00
     preis_ausgabe: 5.00
@@ -181,8 +220,10 @@ rollen:
 
   kennzahlen:
     beschreibung: >-
-      Liest Mitarbeiterzahl, Umsatz und Standorte aus dem gespeicherten
-      Artikeltext (ADR-0029). Reines Wiedergeben mit anschließender
+      Liest sieben Angaben zum Unternehmen (Mitarbeitende, Umsatz,
+      Standorte, Sitz, Branche, Gründungsjahr, Eigentümer) aus dem
+      gespeicherten Artikeltext (ADR-0029) und aus einem Auszug der
+      Unternehmenswebsite (ADR-0033). Reines Wiedergeben mit anschließender
       mechanischer Belegprüfung — es wird nichts abgewogen und nichts
       geschlossen, deshalb das kleinste Modell. Läuft nur für Kandidaten, die
       es in den Bericht schaffen, und nur solange die Firma die Zahl noch

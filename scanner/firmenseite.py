@@ -49,7 +49,7 @@ from typing import Any
 
 import httpx
 
-from scanner.claude import json_aus_antwort, lade_yaml
+from scanner.claude import json_aus_freitext, lade_yaml
 
 # Eigene Kennung, erkennbar und von der des Sammellaufs unterschieden: Ein
 # Betreiber, der in seinem Server-Log nachsieht, soll beide Zugriffe
@@ -254,7 +254,7 @@ def domain_finden(
     antwort = adapter.call(
         ROLLE, frage, system=system, mit_websuche=True, max_suchen=2, max_abrufe=1
     )
-    daten = json_aus_antwort(antwort)
+    daten = json_aus_freitext(antwort)
     domain = _domain_sauber(str(daten.get("domain") or ""))
     if not domain or domain_gesperrt(domain, config_dir):
         return ""
@@ -485,6 +485,8 @@ def seiten_holen(
     *,
     client: httpx.Client | None = None,
     config_dir: Path | None = None,
+    seiten_cfg: dict[str, Any] | None = None,
+    mit_startseite: bool = False,
 ) -> list[Seite]:
     """The pages where a company introduces its own management.
 
@@ -492,11 +494,17 @@ def seiten_holen(
     limit protects both sides: the company's server from a walk through its
     whole site, and the model call from a wall of text in which a name is
     harder to find than in four focused pages.
+
+    `seiten_cfg` replaces the page list for a different question about the same
+    site (ADR-0033: key figures live on other pages than the management). The
+    exclusions are never replaced -- the imprint stays closed for every purpose.
+    `mit_startseite` adds the homepage itself, where a figure bar ("1.200
+    Mitarbeitende an 14 Standorten") is common and a management list is not.
     """
     cfg = konfiguration(config_dir)
-    seiten_cfg = cfg.get("seiten") or {}
-    max_seiten = int(seiten_cfg.get("max_seiten", 4))
-    max_zeichen = int(seiten_cfg.get("max_zeichen_seite", 400000))
+    seiten: dict[str, Any] = seiten_cfg if seiten_cfg is not None else (cfg.get("seiten") or {})
+    max_seiten = int(seiten.get("max_seiten", 4))
+    max_zeichen = int(seiten.get("max_zeichen_seite", 400000))
     basis = f"https://{domain}"
 
     eigener_client = client is None
@@ -506,11 +514,17 @@ def seiten_holen(
     gefunden: list[Seite] = []
     gesehen: set[str] = set()
     try:
-        adressen = [f"{basis}{pfad}" for pfad in (seiten_cfg.get("pfade") or [])]
+        adressen = [f"{basis}{pfad}" for pfad in (seiten.get("pfade") or [])]
         try:
             start = client.get(f"{basis}/")
             if start.status_code == 200:
-                adressen.extend(_verweise(start.text, basis, cfg))
+                adressen.extend(_verweise(start.text, basis, {**cfg, "seiten": seiten}))
+                if mit_startseite:
+                    gesehen.add(f"{basis}/")
+                    gesehen.add(str(start.url))
+                    starttext = html_zu_text(start.text)
+                    if len(starttext) >= 200:
+                        gefunden.append(Seite(url=str(start.url), text=starttext[:max_zeichen]))
         except httpx.HTTPError:
             pass
 

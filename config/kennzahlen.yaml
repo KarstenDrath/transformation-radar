@@ -1,0 +1,108 @@
+# Woher die Spalte „Kennzahlen" ihre Angaben bezieht (ADR-0029, ADR-0033).
+#
+# Drei Quellen, in dieser Reihenfolge, und jede nur, solange der Firma noch
+# etwas fehlt:
+#
+#   1. der gespeicherte Artikeltext          -- immer, Schalter in lauf.yaml
+#   2. die Website des Unternehmens          -- `firmenseite` unten
+#   3. Wikidata                              -- `wikidata` unten
+#
+# Jede Angabe braucht einen Beleg, der maschinell geprüft wird. Geschätzt oder
+# aus dem Wissen des Modells ergänzt wird nichts.
+
+# ------------------------------------------------------- 2. Website (ADR-0033)
+#
+# Derselbe Abrufweg wie für Ansprechpartner (ADR-0032): dieselbe Domain aus
+# `companies.domain`, dieselbe robots.txt- und Vorbehaltsprüfung je Domain,
+# derselbe Ausschluss des Impressums (`config/personensuche.yaml`). Ist dort
+# `aktiv: false`, liest auch dieser Teil keine Website.
+firmenseite:
+  aktiv: true
+
+  # Hat die Firma noch keine geprüfte Domain, wird sie gesucht -- ein
+  # Haiku-Aufruf mit bis zu zwei Websuchen, einmal je Firma überhaupt. Bei
+  # `false` werden nur Domains genutzt, die die Ansprechpartner-Suche schon
+  # gefunden hat.
+  domain_suchen: true
+
+  # Wann eine Firma frühestens erneut auf ihrer Website nachgeschlagen wird,
+  # wenn beim letzten Mal etwas fehlte. Websites ändern sich selten; ein
+  # wöchentlicher Abruf wäre Last beim Unternehmen und Geld beim Betreiber für
+  # dieselbe Antwort.
+  wiederholen_nach_tagen: 180
+
+  # Die Startseite wird immer mitgelesen -- dort steht die Mitarbeiterzahl oft
+  # in einer Leiste („über 1.200 Mitarbeitende an 14 Standorten"). Dazu diese
+  # Pfade und die Startseiten-Verweise mit diesen Wörtern.
+  pfade:
+    - /ueber-uns
+    - /unternehmen
+    - /de/ueber-uns
+    - /de/unternehmen
+    - /unternehmen/zahlen-und-fakten
+    - /zahlen-und-fakten
+    - /unternehmen/profil
+    - /profil
+    - /about-us
+    - /company
+  link_stichworte:
+    - über uns
+    - ueber uns
+    - unternehmen
+    - zahlen
+    - fakten
+    - profil
+    - geschichte
+    - historie
+    - about us
+  max_seiten: 4
+  max_zeichen_seite: 400000
+
+  # An das Modell geht nicht die ganze Seite, sondern das Umfeld dieser Wörter.
+  # Eine Seite ohne eines davon kostet keinen Aufruf. Kleingeschrieben, mit
+  # Umschrift (ä -> ae), wie in `firmenseite.auszug_mit_funktionen`.
+  stichworte:
+    - mitarbeit
+    - beschaeftig
+    - angestellt
+    - standort
+    - niederlass
+    - werk
+    - laender
+    - gegruendet
+    - gruendung
+    - seit 1
+    - seit 2
+    - umsatz
+    - sitz
+    - ansaessig
+    - familienunternehmen
+    - inhabergefuehrt
+    - gruppe
+  # Höchstzahl Zeichen, die je Firma an das Modell gehen -- über alle Seiten
+  # zusammen. Rund 2.500 Eingabe-Token, also etwa 0,3 Cent je Firma.
+  max_zeichen: 9000
+  fenster_zeichen: 300
+
+# ------------------------------------------------------ 3. Wikidata (ADR-0033)
+#
+# Freie, maschinenlesbare Wissensdatenbank (Lizenz CC0). EINGESCHALTET am
+# 06.10.2026 nach Entscheidung des Betreibers über den Grenzfall -- Befund und
+# Abwägung in config/domains.yaml unter `wikidata.org`. Kurz: Gelesen wird ausschliesslich der in der
+# robots.txt ausdrücklich erlaubte Pfad /wiki/Special:EntityData/<Kennung>.json.
+# Die Suche nach der Kennung über Wikidatas eigene Schnittstellen ist dort
+# gesperrt (Disallow: /w/ und /sparql) und wird nicht benutzt; die Kennung
+# bestimmt stattdessen eine Websuche des Modells, und sie wird gegen den
+# Eintrag selbst geprüft (Name und Land Deutschland).
+wikidata:
+  aktiv: true
+
+  # Wikimedia verlangt eine Kennung mit Kontaktweg und sperrt Abrufer ohne
+  # (Policy:User-Agent_policy, gelesen 06.10.2026).
+  user_agent: "transformation-scanner-kennzahlen/1.0 (https://www.leadership-choices.com)"
+
+  wiederholen_nach_tagen: 180
+
+  # Branchenangaben je Firma höchstens so viele -- Wikidata führt bei
+  # Konzernen gern zehn.
+  max_branchen: 2

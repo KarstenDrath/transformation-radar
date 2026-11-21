@@ -141,6 +141,58 @@ domains:
       Als Kennzahlen-Quelle geprüft und zurückgestellt — technisch nicht erreichbar, Rechtsfrage
       offen. Siehe Kommentar.
 
+  - id: wikidata.org
+    domain: wikidata.org
+    # GEPRÜFT AM 06.10.2026 — GRENZFALL, VOM BETREIBER AM 06.10.2026 FREIGEGEBEN
+    # nach Vorlage beider Lesarten (siehe unten). Eingeschaltet in
+    # config/kennzahlen.yaml. `aktiv: false` HIER bleibt richtig: Es hält
+    # `collect` davon ab, Wikidata als Fundquelle abzusuchen.
+    # Keine Quelle für Funde: Wikidata liefert keine Meldungen, sondern
+    # Kennzahlen zu einer bereits erkannten Firma (ADR-0033). `collect` liest
+    # diesen Eintrag deshalb nie; geschaltet wird in config/kennzahlen.yaml
+    # unter `wikidata.aktiv`, und dort steht false.
+    #
+    # Lizenz: Alle strukturierten Daten stehen unter CC0 („released into the
+    # public domain under Creative Commons Zero", Wikidata:Licensing, gelesen
+    # 06.10.2026). Ein Nutzungsvorbehalt nach § 44b UrhG ist damit gegenstandslos.
+    #
+    # robots.txt (selbst abgerufen 06.10.2026), für "User-agent: *":
+    #   Disallow: /w/                         -- sperrt api.php, also die Suche
+    #   Allow: /wiki/Special:EntityData/*.    -- ausdrücklich erlaubt
+    # und auf query.wikidata.org:
+    #   Disallow: /sparql                     -- sperrt den Abfragedienst
+    # Eine eigene Sperre für ClaudeBot oder anthropic-ai steht nicht darin.
+    #
+    # Daraus der Bau: Gelesen wird ausschliesslich Special:EntityData/<Q>.json.
+    # Die gesperrten Suchwege werden nicht benutzt. Die Kennung bestimmt eine
+    # Websuche des Modells (wie die Domain in ADR-0032), und der Eintrag wird
+    # gegen Firmenname und Land Deutschland geprüft, bevor er gilt.
+    #
+    # Warum trotzdem Grenzfall: Wikimedia lädt in seinen Richtlinien zur
+    # maschinellen Nutzung der Schnittstellen ein (Policy:User-Agent_policy
+    # verlangt nur eine Kennung mit Kontaktweg), sperrt aber dieselben Pfade
+    # in der robots.txt. Man kann den Umweg über die Websuche als saubere
+    # Einhaltung lesen (wir rufen nur den erlaubten Pfad ab) oder als
+    # Umgehung des Zwecks der Sperre (die Suche soll nicht automatisiert
+    # laufen, und wir lassen sie automatisiert anderswo laufen). Die erste
+    # Lesart trägt besser: Die Sperre schützt erkennbar die Server vor Last
+    # durch Suchanfragen, nicht die Daten, die unter CC0 stehen.
+    #
+    # Wiedervorlage: wenn Wikimedia einen Abrufer gezielt sperrt oder die
+    # robots.txt den Pfad Special:EntityData schliesst. Dann abschalten.
+    aktiv: false
+    modus: web_search
+    saeule: register
+    zugang_geprueft_am: 2026-10-06
+    name: Wikidata (Kennzahlen je Firma)
+    typ: register
+    zugang: frei
+    beleg: https://www.wikidata.org/robots.txt
+    begruendung: >-
+      Kennzahlen-Nachschlag je bereits erkannter Firma, keine Fundquelle. Lizenz CC0;
+      robots.txt erlaubt den Abruf einzelner Einträge, sperrt aber die Suche — Grenzfall,
+      vom Betreiber am 06.10.2026 freigegeben. Siehe Kommentar und ADR-0033.
+
   - id: wiwo.de
     domain: wiwo.de
     # GEPRÜFT UND ABGELEHNT am 25.08.2026, von Karsten Drath als Wunschquelle
@@ -904,9 +956,16 @@ domains:
       ja (2595 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
       am 10.08.2026 ohne Nutzungsvorbehalt geprüft.
 
+  # PAUSIERT AM 21.11.2026. Der Feed lieferte in vier Läufen in Folge
+  # (27.09. bis 16.11.2026) HTTP 406 und machte jeden Lauf zum Teilergebnis.
+  # Am 21.11.2026 antwortet er wieder mit 200 -- aber sein neuester Eintrag
+  # stammt vom 09.09.2026: Der Feed wird nicht mehr gepflegt. Rechtlich
+  # unverändert zulässig (Prüfung 21.11.2026: keine Bot-Sperre, kein
+  # Vorbehalt nach § 44b UrhG). Wieder einschalten, sobald der Feed neue
+  # Einträge zeigt oder eine andere Abrufadresse gefunden ist.
   - id: chemieindustrie-online.de
     domain: chemieindustrie-online.de
-    aktiv: true
+    aktiv: false
     modus: feed
     feed_url: https://www.chemieindustrie-online.de/rss.xml
     saeule: presse
@@ -1027,9 +1086,16 @@ domains:
       kurz (0 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
       am 10.08.2026 ohne Nutzungsvorbehalt geprüft.
 
+  # AUSGESCHALTET AM 21.11.2026. Die robots.txt enthält inzwischen
+  # „User-agent: ClaudeBot / Disallow: /" und dasselbe für Claude-User und
+  # Claude-SearchBot -- bei der Prüfung am 10.08.2026 stand das noch nicht
+  # dort. Eine ausdrückliche Sperre für maschinelles Lesen durch Claude gilt
+  # nach dem Ablauf `quelle-pruefen` als Absage, auch wenn der Scanner unter
+  # eigener Kennung abruft. Frühestens wieder einschalten, wenn die Sperre
+  # entfällt.
   - id: ihk-bonn.de
     domain: ihk-bonn.de
-    aktiv: true
+    aktiv: false
     modus: feed
     feed_url: https://www.ihk-bonn.de/index.php?id=883&type=100
     saeule: presse
@@ -1320,9 +1386,18 @@ domains:
       ja (3468 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
       am 10.08.2026 ohne Nutzungsvorbehalt geprüft.
 
+  # PAUSIERT AM 21.11.2026. Die Seite ist von WordPress auf Silverstripe CMS
+  # umgezogen; /wp-json/wp/v2/posts antwortet seit dem 27.09.2026 mit 404.
+  # Rechtlich weiter zulässig (Prüfung 21.11.2026: robots.txt sperrt nur
+  # Verwaltungs- und Suchpfade, keine Bot-Sperre, kein Vorbehalt nach § 44b).
+  # Die Artikel stehen in einem Sitemap-Index
+  # (https://www.wirtschaft-im-suedwesten.de/sitemap.xml mit vier
+  # Untersitemaps). Der Modus `sitemap` liest bisher nur eine einfache
+  # Sitemap und folgt keinem Index -- erst wenn er das kann, lässt sich die
+  # Quelle auf `sitemap` umstellen.
   - id: wirtschaft-im-suedwesten.de
     domain: wirtschaft-im-suedwesten.de
-    aktiv: true
+    aktiv: false
     modus: wordpress
     saeule: presse
     zugang_geprueft_am: 2026-08-10

@@ -57,7 +57,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.properties import PageSetupProperties
 from openpyxl.worksheet.worksheet import Worksheet
 
-from scanner import classify, enrich, excel, kennzahlen, loeschen
+from scanner import classify, enrich, excel, groesse, kennzahlen, loeschen
 from scanner.anhaeufung import STATUS_NEU, effektiver_zustand, firma_gemeldet
 from scanner.claude import (
     BudgetUeberschritten,
@@ -631,6 +631,10 @@ class Betriebsstatus:
 # vorbei (ADR-0013). Eine Zeile wieder verschwinden zu lassen, für die jemand
 # den Ausschluss überstimmt hat, wäre die unfreundlichste aller Auslegungen.
 BEHALTEN_ENTSCHEIDUNGEN = frozenset({"freigegeben", "ausnahme_freigegeben"})
+
+# The three categories a classifier verdict can place a finding in. Anything
+# else ("keine", empty) means no transformation was recognised (ADR-0034).
+PHASEN = frozenset({"ANBAHNUNG", "ERFOLG", "KRISE"})
 
 # Was in der Spalte „Ansprechpartner“ steht, wenn gesucht wurde und der Artikel
 # niemanden nennt. Eine leere Zelle liest sich wie „dort arbeitet niemand“, und
@@ -2955,6 +2959,40 @@ def run(
 
     anzahl_ohne_anlass = sum(1 for k in kandidaten if _faellt_weg(k))
     kandidaten = [k for k in kandidaten if not _faellt_weg(k)]
+
+    bericht_cfg = lauf_cfg.get("bericht", {}) or {}
+
+    # ADR-0034: only rows the classifier placed in one of the three phases are
+    # leads. A row without a phase is moved to the "Aussortiert" sheet with its
+    # reason -- visible, but no longer in the work list. A row the reader has
+    # released stays regardless (ADR-0031).
+    if bool(bericht_cfg.get("nur_mit_phase", False)):
+        mit_phase: list[KandidatZeile] = []
+        for kandidat in kandidaten:
+            if kandidat.kategorie in PHASEN or behalten(kandidat):
+                mit_phase.append(kandidat)
+                continue
+            ausgeschlossen.append(
+                (
+                    kandidat.nummer,
+                    kandidat.firma,
+                    "Keine Transformation erkennbar: Die Bewertung ordnet die Meldung "
+                    "keiner der drei Phasen zu (beginnt, gelungen, gescheitert).",
+                    "keine Phase (ADR-0034)",
+                    kandidat.quelle_url,
+                )
+            )
+        kandidaten = mit_phase
+    mindestgroesse = dict(bericht_cfg.get("mindestgroesse") or {})
+
+    def _zu_klein(k: KandidatZeile) -> str | None:
+        if behalten(k):
+            return None
+        return groesse.unter_mindestgroesse(conn, k.company_id, mindestgroesse)
+
+    def _aussortieren_zu_klein(k: KandidatZeile, grund: str) -> None:
+        ausgeschlossen.append((k.nummer, k.firma, grund, "Mindestgröße (ADR-0034)", k.quelle_url))
+
     # 0 means "no limit" (ADR-0023). The old max(1, ...) silently turned 0 into
     # a one-row report, which is the worst possible reading of "show me
     # everything" -- so the zero case is handled before the clamp.
@@ -2966,52 +3004,6 @@ def run(
         kandidaten = kandidaten[:max_kandidaten] + [
             k for k in kandidaten[max_kandidaten:] if behalten(k)
         ]
-
-    # Der Rang wird erst hier vergeben — nach Sortierung und Dublettenfilterung.
-    # Er ist die Zahl, mit der im Gespräch gearbeitet wird: "Rang 3" ist eine
-    # Aussage, "0,514" ist ein Rechenwert.
-    kandidaten = [replace(k, rang=i) for i, k in enumerate(kandidaten, start=1)]
-
-    # ADR-0030: Ansprechpartner für jede Zeile, die im Blatt landet -- hier und
-    # nicht früher. Die Liste steht erst an dieser Stelle fest: sortiert,
-    # entdoppelt, gefiltert, begrenzt. Eine Suche davor würde Namen zu
-    # Meldungen speichern, die nie jemand zu sehen bekommt.
-    #
-    # Der Aufruf kostet Geld, aber nur beim ersten Mal je Firma: `enrich.run`
-    # antwortet aus dem Bestand, sobald ein Name gespeichert ist, und die Frist
-    # steht seit demselben Beschluss bei 180 Tagen.
-    if kandidaten:
-        enrich_ergebnis = enrich.fuer_kandidaten(
-            conn,
-            run_id,
-            [(int(k.company_id), k.firma) for k in kandidaten if k.company_id],
-            config_dir=config_dir,
-            # Dieselbe Tür wie jeder andere Aufruf (Projektregel 1): Der Adapter
-            # zählt Kosten und prüft die Obergrenze, und die Rolle entscheidet
-            # das Modell — hier also Haiku, nicht das Modell des Aufhängers.
-            # `cast`, weil beide Module denselben Adapter über ein eigenes
-            # Protokoll beschreiben: hier mit **kwargs, in `classify` mit den
-            # Schlüsselwörtern einzeln. Zur Laufzeit ist es dasselbe Objekt.
-            claude_adapter=cast("classify.ClaudeCaller", adapter),
-        )
-        # Ob wirklich gesucht wurde, entscheidet den Text in der leeren Zelle --
-        # und zwar je Firma. Ohne diese Unterscheidung behauptet die Mappe eine
-        # Suche, die bei abgeschalteter Stufe nie stattgefunden hat oder die an
-        # einem fehlenden Schlüssel gescheitert ist.
-        # Neu aus der Datenbank lesen statt die Rückgabe zu verwenden:
-        # `_ansprechpartner` entscheidet, welcher gespeicherte Name zu DIESER
-        # Zeile passt (gleicher Fund, sonst gleicher Erhebungsmonat). Diese
-        # Zuordnung gehört an eine Stelle, nicht an zwei.
-        mit_namen: list[KandidatZeile] = []
-        for kandidat in kandidaten:
-            name, rolle = _ansprechpartner(conn, kandidat.company_id, kandidat.nummer)
-            if not name:
-                if kandidat.company_id is None:
-                    name = KEINE_FIRMA_ZUGEORDNET
-                elif kandidat.company_id in enrich_ergebnis.gesucht:
-                    name = KEIN_NAME_IM_TEXT
-            mit_namen.append(replace(kandidat, ansprechpartner=name, rolle=rolle))
-        kandidaten = mit_namen
 
     aufhaenger_modell = str(modelle_cfg["rollen"]["aufhaenger"]["modell"])
     # REPLACED 10.08.2026 (ADR-0025). This used to be a numeric threshold on
@@ -3061,10 +3053,14 @@ def run(
         # mehr erfolgt. Ergänzt wird nur im bezahlten Zweig.
         kandidat = replace(
             roh_kandidat,
-            kennzahlen=kennzahlen.als_text(
-                kennzahlen.vorhandene_werte(conn, roh_kandidat.company_id)
-            ),
+            kennzahlen=kennzahlen.zelle(conn, roh_kandidat.company_id),
         )
+        # ADR-0034: a company already known to be too small leaves the list
+        # before anything is paid for it.
+        grund = _zu_klein(kandidat)
+        if grund:
+            _aussortieren_zu_klein(kandidat, grund)
+            continue
         # A conversation starter costs a Sonnet call, and for a demoted row it
         # would be money spent on a call nobody makes: "Ereignis ohne
         # Menschen-Bezug" is an observation to keep, not a lead to phone.
@@ -3124,25 +3120,39 @@ def run(
             # etwas fehlt, und schreibt Gefundenes sofort fest; ein danach
             # scheiternder Aufhänger kostet also keine bereits ermittelte Zahl.
             if kennzahlen_ermitteln:
-                kandidat = replace(
-                    kandidat,
-                    kennzahlen=kennzahlen.als_text(
-                        kennzahlen.ermittle(
-                            conn,
-                            adapter,
-                            assessment_id=kandidat.nummer,
-                            prompt_version=kennzahlen_pruefsumme,
-                            modell=kennzahlen_modell,
-                            company_id=kandidat.company_id,
-                            firma_name=kandidat.firma,
-                            titel=str(quelle["titel"] or ""),
-                            roh_text=quelle["roh_text"],
-                            quelle_url=quelle["quelle_url"] or "",
-                            system_prompt=kennzahlen_prompt,
-                            run_id=run_id,
-                        )
-                    ),
+                kennzahlen.ermittle(
+                    conn,
+                    adapter,
+                    assessment_id=kandidat.nummer,
+                    prompt_version=kennzahlen_pruefsumme,
+                    modell=kennzahlen_modell,
+                    company_id=kandidat.company_id,
+                    firma_name=kandidat.firma,
+                    titel=str(quelle["titel"] or ""),
+                    roh_text=quelle["roh_text"],
+                    quelle_url=quelle["quelle_url"] or "",
+                    system_prompt=kennzahlen_prompt,
+                    run_id=run_id,
                 )
+                # Website, dann Wikidata (ADR-0033) -- je nur für das, was der
+                # Artikel offen liess, und je Firma höchstens einmal im
+                # Halbjahr. Fatale Fehler laufen in die Behandlung darunter.
+                kennzahlen.ergaenze(
+                    conn,
+                    adapter,
+                    company_id=kandidat.company_id,
+                    firma_name=kandidat.firma,
+                    prompt_version=kennzahlen_pruefsumme,
+                    system_prompt=kennzahlen_prompt,
+                    run_id=run_id,
+                )
+                kandidat = replace(kandidat, kennzahlen=kennzahlen.zelle(conn, kandidat.company_id))
+                # Second look with the figures just found: a company that
+                # turns out too small gets no conversation starter.
+                grund = _zu_klein(kandidat)
+                if grund:
+                    _aussortieren_zu_klein(kandidat, grund)
+                    continue
 
             aufhaenger_text = _hole_oder_erzeuge_aufhaenger(
                 conn,
@@ -3227,6 +3237,54 @@ def run(
         ):
             erstmals_gemeldete_firmen.add(int(quelle["company_id"]))
     kandidaten = kandidaten_mit_text
+
+    # Der Rang wird erst hier vergeben — nach Sortierung, Dublettenfilterung und
+    # Mindestgröße (ADR-0034), damit die Zählung keine Lücken hat.
+    # Er ist die Zahl, mit der im Gespräch gearbeitet wird: "Rang 3" ist eine
+    # Aussage, "0,514" ist ein Rechenwert.
+    kandidaten = [replace(k, rang=i) for i, k in enumerate(kandidaten, start=1)]
+
+    # ADR-0030: Ansprechpartner für jede Zeile, die im Blatt landet -- hier und
+    # nicht früher. Die Liste steht erst an dieser Stelle fest: sortiert,
+    # entdoppelt, gefiltert, begrenzt, um zu kleine Firmen bereinigt. Eine
+    # Suche davor würde Namen zu Meldungen speichern, die nie jemand zu sehen
+    # bekommt.
+    #
+    # Der Aufruf kostet Geld, aber nur beim ersten Mal je Firma: `enrich.run`
+    # antwortet aus dem Bestand, sobald ein Name gespeichert ist, und die Frist
+    # steht seit demselben Beschluss bei 180 Tagen.
+    if kandidaten:
+        enrich_ergebnis = enrich.fuer_kandidaten(
+            conn,
+            run_id,
+            [(int(k.company_id), k.firma) for k in kandidaten if k.company_id],
+            config_dir=config_dir,
+            # Dieselbe Tür wie jeder andere Aufruf (Projektregel 1): Der Adapter
+            # zählt Kosten und prüft die Obergrenze, und die Rolle entscheidet
+            # das Modell — hier also Haiku, nicht das Modell des Aufhängers.
+            # `cast`, weil beide Module denselben Adapter über ein eigenes
+            # Protokoll beschreiben: hier mit **kwargs, in `classify` mit den
+            # Schlüsselwörtern einzeln. Zur Laufzeit ist es dasselbe Objekt.
+            claude_adapter=cast("classify.ClaudeCaller", adapter),
+        )
+        # Ob wirklich gesucht wurde, entscheidet den Text in der leeren Zelle --
+        # und zwar je Firma. Ohne diese Unterscheidung behauptet die Mappe eine
+        # Suche, die bei abgeschalteter Stufe nie stattgefunden hat oder die an
+        # einem fehlenden Schlüssel gescheitert ist.
+        # Neu aus der Datenbank lesen statt die Rückgabe zu verwenden:
+        # `_ansprechpartner` entscheidet, welcher gespeicherte Name zu DIESER
+        # Zeile passt (gleicher Fund, sonst gleicher Erhebungsmonat). Diese
+        # Zuordnung gehört an eine Stelle, nicht an zwei.
+        mit_namen: list[KandidatZeile] = []
+        for kandidat in kandidaten:
+            name, rolle = _ansprechpartner(conn, kandidat.company_id, kandidat.nummer)
+            if not name:
+                if kandidat.company_id is None:
+                    name = KEINE_FIRMA_ZUGEORDNET
+                elif kandidat.company_id in enrich_ergebnis.gesucht:
+                    name = KEIN_NAME_IM_TEXT
+            mit_namen.append(replace(kandidat, ansprechpartner=name, rolle=rolle))
+        kandidaten = mit_namen
 
     if lokale_aufhaenger_fehler and "status" in {
         row[1] for row in conn.execute("PRAGMA table_info(runs)")

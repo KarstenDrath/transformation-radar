@@ -119,6 +119,63 @@ class ClaudeCaller(Protocol):
     def call(self, rolle: str, prompt: str, **kwargs: Any) -> Any: ...
 
 
+class UngueltigeAusgabe(ValueError):
+    """The model answered, but the answer cannot be used -- with the reason."""
+
+
+_UNGUELTIG = (json.JSONDecodeError, KeyError, TypeError, ValueError)
+
+
+def _beschreibe_ungueltig(fehler: Exception, antwort: Any) -> str:
+    """One line on why an answer was unusable, including why the model stopped.
+
+    `max_tokens` as stop reason is the known failure: on difficult articles the
+    thinking uses up the whole output budget and no answer text is left.
+    """
+    grund = getattr(antwort, "stop_reason", None)
+    text = f"{type(fehler).__name__}: {fehler}"
+    return f"{text} (Abbruch: {grund})" if grund else text
+
+
+def _bewertung_abrufen(
+    adapter: ClaudeCaller | ClaudeAdapter,
+    rolle: str,
+    prompt: str,
+    *,
+    system: str,
+    schema: dict[str, Any],
+    max_tokens_wiederholung: int | None,
+) -> dict[str, Any]:
+    """Call, parse and check one verdict; on an unusable answer, try once more.
+
+    The second attempt gets a larger output budget, because the observed cause
+    of unusable answers is an exhausted budget, not a wrong answer. Both calls
+    are paid; the alternative is a paid call whose result is thrown away and a
+    finding that stays unjudged run after run.
+    """
+    antwort = adapter.call(rolle, prompt, system=system, schema=schema)
+    try:
+        daten = json_aus_antwort(antwort)
+        _validiere_modellausgabe(daten)
+        return daten
+    except _UNGUELTIG as erster:
+        erster_grund = _beschreibe_ungueltig(erster, antwort)
+        if not max_tokens_wiederholung:
+            raise UngueltigeAusgabe(erster_grund) from erster
+
+    zweite = adapter.call(
+        rolle, prompt, system=system, schema=schema, max_tokens=max_tokens_wiederholung
+    )
+    try:
+        daten = json_aus_antwort(zweite)
+        _validiere_modellausgabe(daten)
+        return daten
+    except _UNGUELTIG as zweiter:
+        raise UngueltigeAusgabe(
+            f"zwei Versuche -- 1.: {erster_grund}; 2.: {_beschreibe_ungueltig(zweiter, zweite)}"
+        ) from zweiter
+
+
 class ZuVieleKlassifikationsfehler(RuntimeError):
     """Raised after the configured consecutive item-error ceiling."""
 
@@ -153,10 +210,18 @@ def _item_versuch_beenden(
     *,
     status: str,
     fehlerklasse: str | None = None,
+    detail: str | None = None,
 ) -> None:
     fehlermeldung = None
     if fehlerklasse:
-        fehlermeldung = f"{fehlerklasse}: einzelner Fund konnte nicht verarbeitet werden"[:500]
+        # The detail names the defect ("kein Textblock, Abbruch max_tokens"),
+        # never the article: the messages come from our own checks and from
+        # the JSON parser, neither of which quotes the source text.
+        fehlermeldung = (
+            f"{fehlerklasse}: {detail}"
+            if detail
+            else f"{fehlerklasse}: einzelner Fund konnte nicht verarbeitet werden"
+        )[:500]
     conn.execute(
         """UPDATE item_attempts
            SET status = ?, fehlerklasse = ?, fehlermeldung = ?, beendet_am = ?
@@ -741,6 +806,10 @@ def run(
     modelle_cfg = lade_yaml("modelle.yaml", config_dir)
     modell_name = modelle_cfg["rollen"][ROLLE]["modell"]
     eskalations_modell = modelle_cfg["rollen"][ROLLE_ESKALATION]["modell"]
+    # Output budget for the one retry after an unusable answer. Absent means
+    # no retry -- the behaviour before 21.11.2026.
+    wiederholung_classify = modelle_cfg["rollen"][ROLLE].get("max_tokens_wiederholung")
+    wiederholung_eskalation = modelle_cfg["rollen"][ROLLE_ESKALATION].get("max_tokens_wiederholung")
     lauf_cfg = lade_yaml("lauf.yaml", config_dir)
     # Only the observation-to-number table, not the weights: classify writes
     # facts, report.py does the scoring (ADR-0012).
@@ -791,9 +860,14 @@ def run(
         attempt_id = _item_versuch_starten(conn, run_id, STUFE, finding_id)
         nutzer_prompt = _finding_prompt(fund)
         try:
-            antwort = adapter.call(ROLLE, nutzer_prompt, system=system_prompt, schema=schema)
-            daten = json_aus_antwort(antwort)
-            _validiere_modellausgabe(daten)
+            daten = _bewertung_abrufen(
+                adapter,
+                ROLLE,
+                nutzer_prompt,
+                system=system_prompt,
+                schema=schema,
+                max_tokens_wiederholung=wiederholung_classify,
+            )
         except ClaudeAufrufFehler as fehler:
             _item_versuch_beenden(
                 conn,
@@ -816,6 +890,7 @@ def run(
                 attempt_id,
                 status="permanent_error",
                 fehlerklasse="model_output_invalid",
+                detail=str(fehler),
             )
             folgefehler += 1
             if folgefehler >= max_folgefehler:
@@ -889,14 +964,14 @@ def run(
         finding_id = int(fund["finding_id"])
         attempt_id = _item_versuch_starten(conn, run_id, STUFE_ESKALATION, finding_id)
         try:
-            antwort = adapter.call(
+            daten = _bewertung_abrufen(
+                adapter,
                 ROLLE_ESKALATION,
                 _finding_prompt(fund),
                 system=system_prompt,
                 schema=schema,
+                max_tokens_wiederholung=wiederholung_eskalation,
             )
-            daten = json_aus_antwort(antwort)
-            _validiere_modellausgabe(daten)
         except ClaudeAufrufFehler as fehler:
             _item_versuch_beenden(
                 conn,
@@ -919,6 +994,7 @@ def run(
                 attempt_id,
                 status="permanent_error",
                 fehlerklasse="model_output_invalid",
+                detail=str(fehler),
             )
             folgefehler += 1
             if folgefehler >= max_folgefehler:
