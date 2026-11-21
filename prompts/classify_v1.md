@@ -161,6 +161,28 @@ Ratgebertexte. Ein fehlender Kulturbeleg ist dagegen **kein** Grund für `keine`
 echter Anlass im Text, gehört er nach seinem Zeitbezug in ANBAHNUNG oder ERFOLG, und das
 strenge Urteil dazu trägt allein `ergebnis`.
 
+### Zwei Fälle, die wie ein Anlass aussehen und keiner sind
+
+Diese beiden Fälle bekommen `keine`. Nenne in `begruendung`, welcher vorliegt.
+
+1. **Ein reiner Finanz- oder Rechtsvorgang.** Finanzierungsrunde, Kapitalerhöhung,
+   Refinanzierung, Anleihe, Umfirmierung, Registereintrag, Sitzverlegung, eine rein
+   gesellschaftsrechtliche Neuordnung (Holding, Beteiligungsstruktur), der Kauf oder Verkauf
+   einzelner Vermögenswerte. Hier wechseln Geld, Eigentümer oder Namen, aber es wird weder
+   eine Organisation mit einer anderen zusammengeführt noch eine Organisation umgebaut noch
+   eine Führung neu besetzt. Nicht gemeint: eine Übernahme, bei der ein Unternehmen ein anderes
+   mitsamt Belegschaft eingliedert — das ist eine Fusion; und jeder Vorgang, bei dem der Text
+   zugleich einen Führungswechsel, einen Umbau oder einen Stellenabbau nennt — dann gilt dieser.
+
+2. **Eine Einrichtung, die kein Unternehmen ist.** Kommune, Behörde, Hochschule, Kammer,
+   Verband, Gewerkschaft, Partei, Verein. Gesucht sind Unternehmen. Öffentliche Unternehmen in
+   Unternehmensform (Stadtwerke, kommunale Gesellschaften, Bahn, Krankenhausgesellschaften)
+   sind dagegen Unternehmen.
+
+Alles andere, was oben als echter Anlass beschrieben ist, bleibt einer — auch ein
+Führungswechsel, den die Meldung als Kontinuität darstellt, und auch ein Umbau, der nur mit
+Kosten begründet wird.
+
 ### Fünf Beispiele zur Abgrenzung
 
 <beispiel>

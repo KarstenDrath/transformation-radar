@@ -195,6 +195,7 @@ Alle in `docs/adr/`, Vorlage in `docs/adr/TEMPLATE.md`. Die tragenden:
 | [0032](docs/adr/ADR-0032-firmenwebsite-als-zweite-namensquelle.md) | Firmenwebsite als zweite Namensquelle, mit Rechtsprüfung je Domain |
 | [0033](docs/adr/ADR-0033-kennzahlen-aus-website-und-wikidata.md) | Kennzahlen: sieben Angaben, aus Artikel, Firmenwebsite und Wikidata, je mit Herkunft |
 | [0034](docs/adr/ADR-0034-nur-transformationsfaelle-und-mindestgroesse.md) | In die Liste nur Fälle mit Phase und ab Mindestgröße (500 MA / 400 Mio. €); der Rest steht im Blatt „Aussortiert“ |
+| [0035](docs/adr/ADR-0035-finanzvorgang-und-einrichtung-sind-kein-anlass.md) | Reiner Finanz- oder Rechtsvorgang und Einrichtungen ohne Unternehmensform bekommen keine Phase — gemessen an 48 Entscheidungen, kein Lead verloren |
 
 Vollständige Liste inklusive der überholten: `ls docs/adr/`.
 
