@@ -1,6 +1,6 @@
 # Übergabe des Transformations-Radars
 
-Stand: 15.08.2026 · Für Leadership Choices GmbH
+Stand: 15.08.2026; Kosten, Quellenzahl und Eintragungen in der Excel nachgeführt am 21.11.2026 · Für Leadership Choices GmbH
 
 **Im Klartext: Dieses Dokument beschreibt, was Sie bekommen, was es kostet, was
 Sie tun müssen und was noch offen ist. Der letzte Abschnitt ist der wichtigste —
@@ -10,8 +10,8 @@ dort steht, was vor dem Produktivbetrieb geklärt sein muss.**
 
 ## 1. Was das System tut
 
-Einmal pro Woche durchsucht es 58 frei zugängliche deutsche Wirtschafts- und
-Fachmedien nach Meldungen über Unternehmen, bei denen gerade etwas passiert, das
+Einmal pro Woche durchsucht es rund 55 frei zugängliche deutsche Wirtschafts- und
+Fachmedien, Kammer- und Verbandsseiten (Stand 21.11.2026) nach Meldungen über Unternehmen, bei denen gerade etwas passiert, das
 Bedarf an Führungs- und Organisationsentwicklung auslösen kann: ein Wechsel an
 der Spitze, eine Fusion, ein Umbau, eine Kulturinitiative.
 
@@ -61,6 +61,23 @@ etwa 2,90 USD gekostet.
 halb so viele Meldungen zusammen, also rund **1,50 bis 2,50 USD je Lauf** oder **6 bis 10 USD
 im Monat**.
 
+> **Stand 21.11.2026 — ein Lauf kostet heute deutlich mehr als oben gerechnet.** Die Zahlen
+> oben stammen vom August. Seitdem sind drei Dinge dazugekommen, die je Kandidat Geld kosten:
+> die Suche nach einem Ansprechpartner für **jede** Zeile (seit 13.09.2026), die Kennzahlen zu
+> jedem Unternehmen aus Website und Wikidata, und mehr Quellen. Zwei gemessene Läufe:
+>
+> | Lauf | Neue Meldungen | Inhaltlich bewertet | Kosten |
+> |---|---|---|---|
+> | 06.10.2026 | 383 | 75 | 8,97 USD |
+> | 16.11.2026 (nach sechs Wochen Pause) | 884 | 148 | 14,73 USD |
+>
+> Als Faustregel gilt heute **rund 10 bis 12 Cent je inhaltlich bewerteter Meldung**, alles
+> eingerechnet, statt 6,6 Cent. Seit dem 21.11.2026 liest das Radar zusätzlich vier
+> Industrie-Fachmedien und „Wirtschaft im Südwesten“; das bringt bis zu 300 weitere Meldungen
+> je Lauf in die Vorauswahl. **Für den Lauf am 05.12.2026 sind deshalb rund 16 bis 17 USD
+> zu erwarten.** Bei wöchentlichem Betrieb fallen die einzelnen Läufe kleiner aus, weil
+> weniger Meldungen auflaufen.
+
 **Der Bericht selbst kostet auch etwas** — er schreibt für jeden neuen Kandidaten einen
 Gesprächsaufhänger, und der entsteht durch einen Modellaufruf. Gemessen: 19 Aufhänger für
 0,19 USD, also rund einen Cent je Kandidat.
@@ -81,10 +98,12 @@ Wochenangabe.
 Die Abrechnung läuft über einen eigenen Anthropic-Zugang, den Sie selbst
 anlegen. Die Kosten entstehen direkt bei Ihnen und sind dort einsehbar.
 
-**Die harte Bremse:** In `config/lauf.yaml` steht `max_kosten_usd: 16.0`. Wird
-dieser Betrag in einem Lauf erreicht, bricht das Programm ab, **bevor** es den
-nächsten Aufruf sendet — nicht danach. Ein Lauf kann diesen Betrag also nicht
-überschreiten. Wer vorsichtiger sein will, senkt die Zahl.
+**Die harte Bremse:** In `config/lauf.yaml` steht `max_kosten_usd: 20.0` (seit
+21.11.2026, vorher 16). Wird dieser Betrag in einem Lauf erreicht, bricht das
+Programm ab, **bevor** es den nächsten Aufruf sendet — nicht danach. Ein Lauf kann
+diesen Betrag also nicht überschreiten. Wer vorsichtiger sein will, senkt die
+Zahl — liegt sie unter dem, was ein normaler Lauf braucht, bleibt der Bericht
+allerdings unvollständig.
 
 **Eine Stellschraube, die den größten Posten halbieren kann:** In
 `config/modelle.yaml` steht bei der Bewertungsstufe `effort: high` — die
@@ -100,28 +119,27 @@ gelassen und legen Ihnen die Entscheidung vor.
 
 ## 3. Wie Sie es bedienen
 
-Alles läuft über eine Kommandozeile. Fünf Befehle genügen im Alltag:
+Alles läuft über eine Kommandozeile. Vier Befehle genügen im Alltag:
 
 ```bash
 uv run scanner run                            # der wöchentliche Durchlauf
 uv run scanner ansprechpartner "<Firma>"      # Name für eine einzelne Firma nachholen
 uv run scanner ansprechpartner --top 10       # Namen für die obersten Kandidaten
 uv run scanner report                         # Excel neu erzeugen
-uv run scanner entscheiden <Nr> freigegeben   # siehe Hinweis unter der Tabelle
 ```
 
-> **`entscheiden` und `vertrieb` sind derzeit nicht benutzbar.** Beide Befehle erwarten
-> die **Fund-Nummer** aus der Datenbank. Die steht im Blatt „Kandidaten“ nirgends —
-> Spalte A zeigt den **Rang**, und der ist eine Sortiernummer, die sich bei jedem Lauf
-> ändert. Wer den Rang eintippt, entscheidet über einen anderen Fund, ohne Fehlermeldung.
+> **Ihre Entscheidungen tragen Sie direkt in die Excel ein** — in die Spalten „Ihre
+> Entscheidung“, „Stand im Vertrieb“ und „Ihre Notiz“. Seit dem 25.08.2026 (ADR-0028) liest
+> jeder Lauf vor dem Schreiben die zuletzt erzeugte Mappe und übernimmt diese drei Spalten
+> in die Datenbank; der nächste Bericht zeigt sie wieder an. Drei Bedingungen: Die Datei ist
+> **gespeichert und geschlossen**, sie liegt im Ordner `berichte/`, und die Spalte
+> **„Fund-Nr.“** bleibt unangetastet — über sie wird jede Zeile zugeordnet, nicht über den
+> Rang, der sich bei jedem Lauf ändert. Die Spalte „Behalten“ ist nur eine Anzeige und wird
+> nicht übernommen.
 >
-> **Halten Sie Ihre Entscheidungen deshalb in der Excel-Spalte „Ihre Entscheidung“ fest.**
-> Wichtig zu wissen: Diese Eintragung bleibt in *dieser* Datei. Der Bericht der nächsten
-> Woche entsteht neu aus der Datenbank und zeigt den Kandidaten wieder als offen. Die
-> alten Dateien bleiben alle liegen, es wird nie etwas überschrieben.
->
-> Damit die Entscheidungen dauerhaft im System stehen, muss die Fund-Nummer als Spalte in
-> die Arbeitsmappe. Das ist der nächste Ausbauschritt und mit dem Ersteller zu klären.
+> Die Befehle `uv run scanner entscheiden` und `uv run scanner vertrieb` gibt es noch, sie
+> werden aber nicht mehr gebraucht. Bitte nicht benutzen: Sie erwarten eine interne
+> Bewertungsnummer, die in der Mappe nicht steht — die „Fund-Nr.“ ist eine andere Zahl.
 
 > **Der Wochenlauf läuft in einem eigenen Fenster.** Sagen Sie zu Claude „Starte den Lauf",
 > dann öffnet es ein zweites Fenster, in dem der Durchlauf sichtbar abläuft — unabhängig
