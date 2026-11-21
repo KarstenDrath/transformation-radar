@@ -764,3 +764,73 @@ def _sammle_websuche_mit_schalter(adapter: Any) -> Any:
         60,
         aktiv=False,
     )
+
+
+def test_sitemap_index_wird_eine_ebene_tief_verfolgt(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A sitemap index is followed into its parts; stale parts are not read."""
+    conn, run_id, _adapter = _run_mit_adapter(tmp_path)
+    raum = 'xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"'
+    gestern = ARTIKELDATUM[:10]
+    index = f"""<?xml version="1.0"?><sitemapindex {raum}>
+      <sitemap><loc>https://www.index.test/teil/1</loc><lastmod>{gestern}</lastmod></sitemap>
+      <sitemap><loc>https://www.index.test/teil/2</loc><lastmod>2014-01-01</lastmod></sitemap>
+    </sitemapindex>"""
+    teil = f"""<?xml version="1.0"?><urlset {raum}>
+      <url><loc>https://www.index.test/aktuelles/wechsel</loc>
+           <lastmod>{ARTIKELDATUM}</lastmod></url>
+      <url><loc>https://www.index.test/archiv/alt</loc><lastmod>2014-01-01</lastmod></url>
+    </urlset>"""
+    artikel = (
+        "<html><head><title>Führungswechsel bei der Beispiel GmbH | Magazin</title></head>"
+        "<body><p>Eine neue Geschäftsführerin übernimmt die Leitung der Beispiel GmbH. "
+        "Sie will die Zusammenarbeit im Unternehmen neu ausrichten und ein begleitendes "
+        "Führungsprogramm starten, um die Belegschaft in den Wandel einzubinden und die "
+        "Kultur nachhaltig zu stärken.</p></body></html>"
+    )
+    abgerufen: list[str] = []
+
+    class FakeResponse:
+        def __init__(self, text: str, status: int = 200) -> None:
+            self.text = text
+            self.status_code = status
+
+    class FakeClient:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            del args, kwargs
+
+        def __enter__(self) -> FakeClient:
+            return self
+
+        def __exit__(self, *args: Any) -> None:
+            del args
+
+        def get(self, url: str, **kwargs: Any) -> FakeResponse:
+            del kwargs
+            abgerufen.append(url)
+            if url.endswith("/sitemap.xml"):
+                return FakeResponse(index)
+            if "/teil/" in url:
+                return FakeResponse(teil)
+            if url.endswith("/aktuelles/wechsel"):
+                return FakeResponse(artikel)
+            return FakeResponse("", 404)
+
+    monkeypatch.setattr("scanner.collect.httpx.Client", FakeClient)
+    result = sammle_direktabruf(
+        conn,
+        run_id,
+        {
+            "version": 2,
+            "domains": [
+                {"id": "index.test", "domain": "index.test", "aktiv": True, "modus": "sitemap"}
+            ],
+        },
+        14,
+    )
+
+    assert result.erfolgreiche_quellen == ("index.test",)
+    assert result.neue_funde == 1
+    assert "https://www.index.test/teil/2" not in abgerufen
+    assert "https://www.index.test/archiv/alt" not in abgerufen

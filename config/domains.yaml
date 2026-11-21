@@ -308,12 +308,29 @@ domains:
       namentlich und zitiert ihre Vorstände; er war am 23.08.2026 ohne Abo vollständig
       lesbar. Einschränkung: Monatsrhythmus, die Ausbeute im 14-Tage-Fenster bleibt gering.
 
+  # FREIGEGEBEN VOM BETREIBER AM 21.11.2026 -- GRENZFALL, bewusst entschieden.
+  # Technisch auf Modus `sitemap` umgestellt (die Websuche ist seit August
+  # abgeschaltet, die Quelle lieferte seitdem nichts); Probeabruf am
+  # 21.11.2026 mit Artikeltext ohne Abo erfolgreich. Die robots.txt sperrt
+  # nicht und trägt keinen Vorbehalt. Die AGB (mi-connect.de/agb) dagegen schon:
+  # "Inhalte ... mit technischen Hilfsmitteln wie z.B. Crawler,
+  # Spider, im Wege des Scrapings oder des Text- und Data Minings auszulesen,
+  # ... mit Hilfe von Programmen Künstlicher Intelligenz zu bearbeiten ...
+  # zusammenzufassen" sei unzulässig.
+  # Nach OLG Hamburg 5 U 104/24 wirkt ein Vorbehalt nach § 44b UrhG nur
+  # maschinenlesbar; eine AGB-Klausel bindet nur bei Vertragsschluss. Ob das
+  # genügt, ist eine Abwägung des Betreibers (Ablauf `quelle-pruefen`). Der
+  # Betreiber hat sie am 21.11.2026 zugunsten der Nutzung getroffen: Vorbehalt
+  # nur als AGB-Fließtext, nicht maschinenlesbar, frei zugänglich ohne
+  # Anmeldung. Neu prüfen, sobald der Vorbehalt in robots.txt oder als
+  # TDM-Meta-Angabe erscheint.
   - id: produktion.de
     domain: produktion.de
     aktiv: true
-    modus: web_search
+    modus: sitemap
+    sitemap_url: https://www.produktion.de/sitemap?start=0&pageType=article
     saeule: presse
-    zugang_geprueft_am: 2026-08-06
+    zugang_geprueft_am: 2026-11-21
     name: Produktion (Fachzeitung für die Industrie)
     typ: wirtschaft
     zugang: frei
@@ -422,6 +439,10 @@ domains:
       Richtet sich an Personalverantwortliche großer und mittlerer Unternehmen; berichtet
       über Führungskräfteentwicklung, Befragungen und Kommunikation im Umbau.
 
+  # Geprüft 21.11.2026: Abruf funktioniert, aber die Redaktion hat am
+  # 16.08.2026 eine Pause angekündigt und seitdem nichts veröffentlicht.
+  # Bleibt eingeschaltet: Der Abruf kostet nichts und greift, sobald wieder
+  # Beiträge erscheinen.
   - id: hrjournal.de
     domain: hrjournal.de
     # Am 09.08.2026 kurzzeitig abgeschaltet und noch am selben Tag korrigiert.
@@ -612,9 +633,14 @@ domains:
       Branchenweite Umfragen und Barometer geben den Rahmen, vor dem einzelne
       Transformationsvorhaben eingeordnet werden; frei samt Datenanhang.
 
+  # AUSGESCHALTET AM 21.11.2026. Kein Fund seit Aufnahme. Die Schnittstelle
+  # liefert den Beitragstext leer (Seitenbaukasten), nur Titel und Anriss --
+  # jeder Beitrag wird als unvollständig verworfen. Inhaltlich sind es
+  # politische Stellungnahmen des Arbeitgeberverbands, keine Anlässe in
+  # einzelnen Unternehmen (vgl. ADR-0035: ein Verband ist kein Unternehmen).
   - id: arbeitgeber.de
     domain: arbeitgeber.de
-    aktiv: true
+    aktiv: false
     modus: wordpress
     saeule: presse
     zugang_geprueft_am: 2026-08-06
@@ -720,12 +746,28 @@ domains:
   # --------------------------------------- Branchenmedien: schließt die Lücke
   # bei Industrie, Logistik, Elektronik und Chemie
 
+  # FREIGEGEBEN VOM BETREIBER AM 21.11.2026 -- GRENZFALL, bewusst entschieden.
+  # Technisch auf Modus `sitemap` umgestellt (die Websuche ist seit August
+  # abgeschaltet, die Quelle lieferte seitdem nichts); Probeabruf am
+  # 21.11.2026 mit Artikeltext ohne Abo erfolgreich. Die robots.txt sperrt
+  # nicht und trägt keinen Vorbehalt. Die AGB (verkehrsrundschau.de/agb) dagegen schon:
+  # "Die TECVIA Media GmbH erklärt gemäß § 44b UrhG, dass sie
+  # sich jegliche Nutzungen ihrer Inhalte für ‚Text und Data Mining‘
+  # vorbehält." Dazu: systematisches Auslesen (Web-Crawling) sei unzulässig.
+  # Nach OLG Hamburg 5 U 104/24 wirkt ein Vorbehalt nach § 44b UrhG nur
+  # maschinenlesbar; eine AGB-Klausel bindet nur bei Vertragsschluss. Ob das
+  # genügt, ist eine Abwägung des Betreibers (Ablauf `quelle-pruefen`). Der
+  # Betreiber hat sie am 21.11.2026 zugunsten der Nutzung getroffen: Vorbehalt
+  # nur als AGB-Fließtext, nicht maschinenlesbar, frei zugänglich ohne
+  # Anmeldung. Neu prüfen, sobald der Vorbehalt in robots.txt oder als
+  # TDM-Meta-Angabe erscheint.
   - id: verkehrsrundschau.de
     domain: verkehrsrundschau.de
     aktiv: true
-    modus: web_search
+    modus: sitemap
+    sitemap_url: https://www.verkehrsrundschau.de/sitemap.news.xml
     saeule: presse
-    zugang_geprueft_am: 2026-08-06
+    zugang_geprueft_am: 2026-11-21
     name: VerkehrsRundschau (Springer Fachmedien)
     typ: wirtschaft
     zugang: frei
@@ -751,12 +793,29 @@ domains:
     begruendung: >-
       Volltext frei, 34 Absätze im Beleg. Zweite Logistikquelle.
 
+  # FREIGEGEBEN VOM BETREIBER AM 21.11.2026 -- GRENZFALL, bewusst entschieden.
+  # Technisch auf Modus `sitemap` umgestellt (die Websuche ist seit August
+  # abgeschaltet, die Quelle lieferte seitdem nichts); Probeabruf am
+  # 21.11.2026 mit Artikeltext ohne Abo erfolgreich. Die robots.txt sperrt
+  # nicht und trägt keinen Vorbehalt. Die AGB (company.ultimamedia.de/agb) dagegen schon:
+  # "Inhalte ... mit technischen Hilfsmitteln wie z.B. Crawler,
+  # Spider, im Wege des Scrapings oder des Text- und Data Minings auszulesen,
+  # ... mit Hilfe von Programmen Künstlicher Intelligenz zu bearbeiten ...
+  # zusammenzufassen" sei unzulässig.
+  # Nach OLG Hamburg 5 U 104/24 wirkt ein Vorbehalt nach § 44b UrhG nur
+  # maschinenlesbar; eine AGB-Klausel bindet nur bei Vertragsschluss. Ob das
+  # genügt, ist eine Abwägung des Betreibers (Ablauf `quelle-pruefen`). Der
+  # Betreiber hat sie am 21.11.2026 zugunsten der Nutzung getroffen: Vorbehalt
+  # nur als AGB-Fließtext, nicht maschinenlesbar, frei zugänglich ohne
+  # Anmeldung. Neu prüfen, sobald der Vorbehalt in robots.txt oder als
+  # TDM-Meta-Angabe erscheint.
   - id: all-electronics.de
     domain: all-electronics.de
     aktiv: true
-    modus: web_search
+    modus: sitemap
+    sitemap_url: https://www.all-electronics.de/sitemap?start=0&pageType=article
     saeule: presse
-    zugang_geprueft_am: 2026-08-06
+    zugang_geprueft_am: 2026-11-21
     name: all-electronics (Hüthig)
     typ: wirtschaft
     zugang: frei
@@ -765,12 +824,29 @@ domains:
       Fragt bei Übernahmen ausdrücklich, was sich für Mitarbeitende und die
       strategische Ausrichtung ändert — genau die Zusatzfrage des Kriteriums.
 
+  # FREIGEGEBEN VOM BETREIBER AM 21.11.2026 -- GRENZFALL, bewusst entschieden.
+  # Technisch auf Modus `sitemap` umgestellt (die Websuche ist seit August
+  # abgeschaltet, die Quelle lieferte seitdem nichts); Probeabruf am
+  # 21.11.2026 mit Artikeltext ohne Abo erfolgreich. Die robots.txt sperrt
+  # nicht und trägt keinen Vorbehalt. Die AGB (company.ultimamedia.de/agb) dagegen schon:
+  # "Inhalte ... mit technischen Hilfsmitteln wie z.B. Crawler,
+  # Spider, im Wege des Scrapings oder des Text- und Data Minings auszulesen,
+  # ... mit Hilfe von Programmen Künstlicher Intelligenz zu bearbeiten ...
+  # zusammenzufassen" sei unzulässig.
+  # Nach OLG Hamburg 5 U 104/24 wirkt ein Vorbehalt nach § 44b UrhG nur
+  # maschinenlesbar; eine AGB-Klausel bindet nur bei Vertragsschluss. Ob das
+  # genügt, ist eine Abwägung des Betreibers (Ablauf `quelle-pruefen`). Der
+  # Betreiber hat sie am 21.11.2026 zugunsten der Nutzung getroffen: Vorbehalt
+  # nur als AGB-Fließtext, nicht maschinenlesbar, frei zugänglich ohne
+  # Anmeldung. Neu prüfen, sobald der Vorbehalt in robots.txt oder als
+  # TDM-Meta-Angabe erscheint.
   - id: chemietechnik.de
     domain: chemietechnik.de
     aktiv: true
-    modus: web_search
+    modus: sitemap
+    sitemap_url: https://www.chemietechnik.de/sitemap?start=0&pageType=article
     saeule: presse
-    zugang_geprueft_am: 2026-08-06
+    zugang_geprueft_am: 2026-11-21
     name: CHEMIE TECHNIK (Hüthig)
     typ: wirtschaft
     zugang: frei
@@ -979,6 +1055,8 @@ domains:
       ja (6953 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
       am 10.08.2026 ohne Nutzungsvorbehalt geprüft.
 
+  # Geprüft 21.11.2026: Abruf funktioniert. Ein bis zwei Beiträge im Jahr,
+  # vor allem die Preisträger im Spätherbst. Leere Läufe sind normal.
   - id: corporate-health-award.de
     domain: corporate-health-award.de
     aktiv: true
@@ -1092,7 +1170,7 @@ domains:
   # dort. Eine ausdrückliche Sperre für maschinelles Lesen durch Claude gilt
   # nach dem Ablauf `quelle-pruefen` als Absage, auch wenn der Scanner unter
   # eigener Kennung abruft. Frühestens wieder einschalten, wenn die Sperre
-  # entfällt.
+  # entfällt. Vom Betreiber am 21.11.2026 bestätigt.
   - id: ihk-bonn.de
     domain: ihk-bonn.de
     aktiv: false
@@ -1295,6 +1373,8 @@ domains:
       ja (2577 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
       am 10.08.2026 ohne Nutzungsvorbehalt geprüft.
 
+  # Geprüft 21.11.2026: Abruf funktioniert, die Seite veröffentlicht nur
+  # wenige Beiträge im Jahr (zuletzt 05.08.2026). Leere Läufe sind normal.
   - id: top100.de
     domain: top100.de
     aktiv: true
@@ -1386,25 +1466,25 @@ domains:
       ja (3468 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
       am 10.08.2026 ohne Nutzungsvorbehalt geprüft.
 
-  # PAUSIERT AM 21.11.2026. Die Seite ist von WordPress auf Silverstripe CMS
-  # umgezogen; /wp-json/wp/v2/posts antwortet seit dem 27.09.2026 mit 404.
-  # Rechtlich weiter zulässig (Prüfung 21.11.2026: robots.txt sperrt nur
-  # Verwaltungs- und Suchpfade, keine Bot-Sperre, kein Vorbehalt nach § 44b).
-  # Die Artikel stehen in einem Sitemap-Index
-  # (https://www.wirtschaft-im-suedwesten.de/sitemap.xml mit vier
-  # Untersitemaps). Der Modus `sitemap` liest bisher nur eine einfache
-  # Sitemap und folgt keinem Index -- erst wenn er das kann, lässt sich die
-  # Quelle auf `sitemap` umstellen.
+  # Seit 21.11.2026 Modus `sitemap` statt `wordpress`. Die Seite ist auf
+  # Silverstripe CMS umgezogen; /wp-json/wp/v2/posts antwortet seit dem
+  # 27.09.2026 mit 404. Rechtlich weiter zulässig (Prüfung 21.11.2026:
+  # robots.txt sperrt nur Verwaltungs- und Suchpfade, keine Bot-Sperre, kein
+  # Vorbehalt nach § 44b). Die Artikel stehen in einem Sitemap-Index mit vier
+  # Teilen; das Archiv wurde beim Umzug am 15.09.2026 auf einen Schlag neu
+  # datiert und fällt deshalb aus dem Zeitfenster. Probeabruf am 21.11.2026:
+  # 14 Artikel aus den letzten 14 Tagen.
   - id: wirtschaft-im-suedwesten.de
     domain: wirtschaft-im-suedwesten.de
-    aktiv: false
-    modus: wordpress
+    aktiv: true
+    modus: sitemap
+    sitemap_url: https://www.wirtschaft-im-suedwesten.de/sitemap.xml
     saeule: presse
-    zugang_geprueft_am: 2026-08-10
+    zugang_geprueft_am: 2026-11-21
     name: wirtschaft-im-suedwesten.de
     typ: wirtschaft
     zugang: frei
-    beleg: https://www.wirtschaft-im-suedwesten.de/wp-json/wp/v2/posts
+    beleg: https://www.wirtschaft-im-suedwesten.de/sitemap.xml
     begruendung: >-
       Gemessen am 09.08.2026: 7.7 neue Beiträge je Woche, Textumfang
       kurz (178 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
@@ -1514,6 +1594,8 @@ domains:
       Wochensammlung mit Firma und Position, gemessen 3,2 Meldungen je Woche. Deckt
       Handel und Konsumgüter ab, wo die allgemeine Wirtschaftspresse dünn ist.
 
+  # Geprüft 21.11.2026: Abruf funktioniert. Die Rückblicksseiten entstehen
+  # einmal im Jahr nach der Preisverleihung; dazwischen sind leere Läufe normal.
   - id: hr-excellence-awards.de
     domain: hr-excellence-awards.de
     aktiv: true
@@ -1533,6 +1615,8 @@ domains:
       Führungskräfteentwicklung, Change Management, Employee Engagement, Strategisches
       Organisationsmanagement.
 
+  # Geprüft 21.11.2026: Abruf funktioniert. Neue Praxisbeispiele erscheinen
+  # etwa einmal im Monat (zuletzt 16.09.2026). Leere Läufe sind normal.
   - id: inqa.de
     domain: inqa.de
     aktiv: true

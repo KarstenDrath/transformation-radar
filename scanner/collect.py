@@ -34,6 +34,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from html import unescape
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -610,6 +611,97 @@ def _html_bereinigen(html: str) -> str:
     return re.sub(r"\s+", " ", ohne_steuerzeichen).strip()
 
 
+class _ArtikelText(HTMLParser):
+    """Visible text of a web page, narrowed to the article where one is marked.
+
+    For the sitemap path, which reads whole pages rather than an article body
+    an interface hands over. The plain tag strip kept everything: inline
+    scripts, menus, footers, teaser lists. Measured on 21.11.2026 on four
+    trade-press sites: around 60.000 characters per page, of which the article
+    was a small part -- and every character beyond it is paid for in the
+    assessment and blurs what the model reads.
+
+    Text inside `<article>` is collected per element; the longest one wins,
+    because teaser boxes are often `<article>` too. Without one, `<main>`;
+    without that, the whole page minus navigation.
+    """
+
+    _UEBERSPRINGEN = frozenset(
+        {
+            "script",
+            "style",
+            "template",
+            "noscript",
+            "svg",
+            "nav",
+            "header",
+            "footer",
+            "aside",
+            "form",
+            "button",
+            "iframe",
+        }
+    )
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self._sprung = 0
+        self._artikel_tiefe = 0
+        self._main_tiefe = 0
+        self._artikel: list[list[str]] = []
+        self._main: list[str] = []
+        self._alles: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        del attrs
+        if tag in self._UEBERSPRINGEN:
+            self._sprung += 1
+        elif tag == "article":
+            if self._artikel_tiefe == 0:
+                self._artikel.append([])
+            self._artikel_tiefe += 1
+        elif tag == "main":
+            self._main_tiefe += 1
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in self._UEBERSPRINGEN and self._sprung:
+            self._sprung -= 1
+        elif tag == "article" and self._artikel_tiefe:
+            self._artikel_tiefe -= 1
+        elif tag == "main" and self._main_tiefe:
+            self._main_tiefe -= 1
+
+    def handle_data(self, data: str) -> None:
+        if self._sprung or not data.strip():
+            return
+        self._alles.append(data)
+        if self._main_tiefe:
+            self._main.append(data)
+        if self._artikel_tiefe:
+            self._artikel[-1].append(data)
+
+    def text(self, mindestlaenge: int = 200) -> str:
+        def sauber(teile: list[str]) -> str:
+            return re.sub(r"\s+", " ", _STEUERZEICHEN.sub("", " ".join(teile))).strip()
+
+        kandidaten = sorted((sauber(t) for t in self._artikel), key=len, reverse=True)
+        for text in (*kandidaten[:1], sauber(self._main), sauber(self._alles)):
+            if len(text) >= mindestlaenge:
+                return text
+        return sauber(self._alles)
+
+
+def _seitentext(html: str) -> str:
+    """Article text of a fetched page; the crude strip if the parser fails."""
+    sammler = _ArtikelText()
+    try:
+        sammler.feed(html)
+        sammler.close()
+    except Exception:  # noqa: BLE001 -- broken HTML is the normal case on the web
+        return _html_bereinigen(html)
+    return sammler.text()
+
+
 def _beitraege_zu_funden(
     beitraege: list[dict[str, Any]],
     domain: str,
@@ -976,6 +1068,88 @@ def _sitemap_adressen(
     return adressen, daten
 
 
+def _sitemap_holen(
+    client: Any, ziel: str, domain: str, statistik: Counter[str], *, fatal: bool = True
+) -> str | None:
+    """Fetch one sitemap document; None on any failure.
+
+    `fatal=False` is for the parts of an index: one broken part must not mark
+    the whole source as failed while the other parts still deliver.
+    """
+    try:
+        antwort = client.get(ziel, timeout=30.0, follow_redirects=True)
+    except httpx.HTTPError as fehler:
+        if fatal:
+            statistik["abruf_fehler"] += 1
+            statistik["retryable_error"] += 1
+        else:
+            statistik["untersitemap_fehler"] += 1
+        print(f"[collect] {domain}: Sitemap {ziel} nicht erreichbar ({fehler.__class__.__name__}).")
+        return None
+    if antwort.status_code != 200:
+        if fatal:
+            statistik["http_status"] = int(antwort.status_code)
+            if antwort.status_code == 429 or antwort.status_code >= 500:
+                statistik["retryable_error"] += 1
+            else:
+                statistik["permanent_error"] += 1
+        else:
+            statistik["untersitemap_fehler"] += 1
+        print(
+            f"[collect] {domain}: Sitemap {ziel} antwortet mit {antwort.status_code} statt 200 "
+            "-- nicht geraten."
+        )
+        return None
+    return str(antwort.text)
+
+
+def _sitemap_index(xml_text: str, seit: datetime) -> list[str] | None:
+    """Part-sitemap addresses if this document is a sitemap index, else None.
+
+    A part whose `lastmod` lies before the start of the window cannot hold a
+    new address and is skipped -- that keeps an archive of old parts from
+    being read on every run.
+    """
+    try:
+        baum = ET.fromstring(xml_text)
+    except ET.ParseError:
+        return None
+    raum = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
+    if baum.tag != f"{raum}sitemapindex":
+        return None
+    teile: list[str] = []
+    for eintrag in baum.iter(f"{raum}sitemap"):
+        ort = (eintrag.findtext(f"{raum}loc") or "").strip()
+        if not ort:
+            continue
+        rohdatum = eintrag.findtext(f"{raum}lastmod")
+        datum = _feed_datum(rohdatum) if rohdatum else None
+        if datum is not None and datum < seit:
+            continue
+        teile.append(ort)
+    return teile
+
+
+def _neueste_zuerst(adressen: list[str], rohdaten: dict[str, str]) -> list[str]:
+    """Dated addresses newest first, then the undated ones in reverse order.
+
+    A single sitemap usually lists oldest first, so reversing it was enough.
+    Several parts of an index are not in one order, and the cap per run must
+    still keep the current articles, not those from the oldest part.
+    """
+    datiert: list[tuple[datetime, str]] = []
+    ohne: list[str] = []
+    for adresse in adressen:
+        roh = rohdaten.get(adresse)
+        datum = _feed_datum(roh) if roh else None
+        if datum is None:
+            ohne.append(adresse)
+        else:
+            datiert.append((datum, adresse))
+    datiert.sort(key=lambda paar: paar[0], reverse=True)
+    return [a for _, a in datiert] + list(reversed(ohne))
+
+
 def _sammle_sitemap(
     client: Any,
     eintrag: _QuellenEintrag,
@@ -985,6 +1159,7 @@ def _sammle_sitemap(
     statistik: Counter[str],
     max_zeichen: int = 0,
     max_seiten: int = 60,
+    max_untersitemaps: int = 20,
 ) -> list[RohFund]:
     """Der dritte Abrufweg: Sitemap lesen, Seiten holen, Text auslesen.
 
@@ -999,37 +1174,35 @@ def _sammle_sitemap(
     zieht. Der Deckel greift von den NEUESTEN Adressen aus; ältere kommen bei
     den folgenden Läufen dazu, weil der Dublettenschutz die bereits geholten
     überspringt.
+
+    Ein Sitemap-Index (eine Sitemap, die nur auf weitere Sitemaps verweist)
+    wird eine Ebene tief verfolgt. Große Systeme teilen ihre Inhaltsangabe so
+    auf, etwa in Blöcke zu tausend Adressen. `max_untersitemaps` deckelt die
+    Zahl der Teil-Sitemaps, die ein Lauf liest.
     """
     domain = eintrag.domain
     ziel = eintrag.sitemap_url or f"https://www.{domain}/sitemap.xml"
-    try:
-        antwort = client.get(ziel, timeout=30.0, follow_redirects=True)
-    except httpx.HTTPError as fehler:
-        statistik["abruf_fehler"] += 1
-        statistik["retryable_error"] += 1
-        print(
-            f"[collect] {domain}: Sitemap nicht erreichbar ({fehler.__class__.__name__}) "
-            "-- Domain wird uebersprungen."
-        )
-        return []
-    if antwort.status_code != 200:
-        statistik["http_status"] = int(antwort.status_code)
-        if antwort.status_code == 429 or antwort.status_code >= 500:
-            statistik["retryable_error"] += 1
-        else:
-            statistik["permanent_error"] += 1
-        print(
-            f"[collect] {domain}: Sitemap antwortet mit {antwort.status_code} statt 200 "
-            "-- Domain wird uebersprungen, nicht geraten."
-        )
+    text = _sitemap_holen(client, ziel, domain, statistik)
+    if text is None:
         return []
 
-    adressen, rohdaten = _sitemap_adressen(antwort.text, eintrag.pfadmuster, seit, bis, statistik)
+    unter = _sitemap_index(text, seit)
+    if unter is None:
+        adressen, rohdaten = _sitemap_adressen(text, eintrag.pfadmuster, seit, bis, statistik)
+    else:
+        adressen, rohdaten = [], {}
+        for unter_ziel in unter[:max_untersitemaps]:
+            unter_text = _sitemap_holen(client, unter_ziel, domain, statistik, fatal=False)
+            if unter_text is None:
+                continue
+            teil, teil_daten = _sitemap_adressen(
+                unter_text, eintrag.pfadmuster, seit, bis, statistik
+            )
+            adressen.extend(teil)
+            rohdaten.update(teil_daten)
     if not adressen:
         return []
-    # Neueste zuerst: Sitemaps listen in der Regel chronologisch, und wenn der
-    # Deckel greift, sollen die aktuellen Meldungen drin sein, nicht die von 2014.
-    adressen = list(reversed(adressen))[:max_seiten]
+    adressen = _neueste_zuerst(adressen, rohdaten)[:max_seiten]
 
     beitraege: list[dict[str, Any]] = []
     for adresse in adressen:
@@ -1041,7 +1214,7 @@ def _sammle_sitemap(
         if seite.status_code != 200:
             statistik["seite_http_fehler"] += 1
             continue
-        text = _html_bereinigen(seite.text)
+        text = _seitentext(seite.text)
         if len(text) < 200:
             statistik["seite_ohne_text"] += 1
             continue

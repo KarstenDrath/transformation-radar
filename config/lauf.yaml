@@ -26,7 +26,12 @@
 # Gemessen am 16.08.2026 (Lauf 103): ein vollständiger Lauf kostet 0,36 USD.
 # Der Abstand von Faktor 44 ist Absicht — eine fehlerhafte Schleife fällt auf,
 # ein normaler Lauf läuft nie hinein.
-max_kosten_usd: 16.0
+#
+# Dauerhaft auf 20 USD angehoben am 21.11.2026, kein Sonderwert: Ein Lauf
+# kostete zuletzt rund 14 USD, mit vier zusätzlichen Fachmedien im
+# Sitemap-Abruf geschätzt 16 bis 17 USD. Die alte Grenze von 16 USD hätte
+# normale Läufe abgebrochen.
+max_kosten_usd: 20.0
 
 # Obergrenze für Suchen je einzelnem Modellaufruf. Wirkt vorab statt nachlaufend.
 max_suchen_je_aufruf: 3

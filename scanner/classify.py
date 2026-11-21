@@ -532,7 +532,10 @@ def fit_werte_aus_antwort(daten: dict[str, Any], fit_abbildung: dict[str, Any]) 
 
 
 def _zielgruppen_ausschluss(
-    daten: dict[str, Any], ausschluss_branchen: frozenset[str] = frozenset()
+    daten: dict[str, Any],
+    ausschluss_branchen: frozenset[str] = frozenset(),
+    *,
+    boersennotiert_ausschliessen: bool = True,
 ) -> tuple[str | None, bool]:
     """Return a hard post-classify exclusion reason and sensitivity flag.
 
@@ -550,7 +553,11 @@ def _zielgruppen_ausschluss(
     # rather than removing the company outright.
     if daten["firma_eigentuemer"]["wert"] == "private_equity":
         return "regel_private_equity_modellhinweis", False
-    if daten["firma_eigentuemer"]["wert"] == "boersennotiert":
+    # The listing exclusion follows the same switch as the name list in
+    # rules.py (`aktiv` in config/boersennotiert.yaml). Without it, the model's
+    # own reading of the ownership kept excluding listed companies after the
+    # list had been switched off -- one switch, two gates, only one obeyed.
+    if boersennotiert_ausschliessen and daten["firma_eigentuemer"]["wert"] == "boersennotiert":
         return "regel_boersennotiert_modellhinweis", False
     if daten["firma_insolvenz"]["wert"] == "regelinsolvenz_ohne_sanierungsplan":
         if daten["kategorie"] == "KRISE":
@@ -712,6 +719,7 @@ def _bewertung_speichern(
     run_id: int,
     bewertet_am: str,
     ausschluss_branchen: frozenset[str] = frozenset(),
+    boersennotiert_ausschliessen: bool = True,
 ) -> str:
     """Apply deterministic checks and append one model judgement."""
     geprueft = belegzitat_im_text(daten["belegzitat"], fund["roh_text"])
@@ -740,7 +748,9 @@ def _bewertung_speichern(
     # located in the source text, so the company attributes from the same
     # answer are not trustworthy enough to exclude anyone on.
     if ergebnis != ERGEBNIS_ZURUECKGESTELLT:
-        ausschlussgrund, sensibel = _zielgruppen_ausschluss(daten, ausschluss_branchen)
+        ausschlussgrund, sensibel = _zielgruppen_ausschluss(
+            daten, ausschluss_branchen, boersennotiert_ausschliessen=boersennotiert_ausschliessen
+        )
         if ausschlussgrund is not None:
             ergebnis = "ausgeschlossen"
             begruendung = f"{ausschlussgrund}: {begruendung}"
@@ -818,6 +828,9 @@ def run(
     # rather than a crash -- the same failure mode the other K.O. criteria have.
     ausschluss_branchen = frozenset(
         lade_yaml("branchen_ausschluss.yaml", config_dir).get("ausschluss_branchen") or []
+    )
+    boersennotiert_ausschliessen = (
+        lade_yaml("boersennotiert.yaml", config_dir).get("aktiv", True) is not False
     )
     eskalations_schwelle = float(lauf_cfg["eskalation_ab_konfidenz"])
     max_folgefehler = max(1, int(lauf_cfg.get("max_folgefehler_ki", 3)))
@@ -910,6 +923,7 @@ def run(
             run_id=run_id,
             bewertet_am=jetzt(),
             ausschluss_branchen=ausschluss_branchen,
+            boersennotiert_ausschliessen=boersennotiert_ausschliessen,
         )
         # The model's own name extraction, kept as a second, sourced fact
         # rather than overwriting companies.name (OFFENER PUNKT aus Schritt 3).
@@ -1014,6 +1028,7 @@ def run(
             run_id=run_id,
             bewertet_am=jetzt(),
             ausschluss_branchen=ausschluss_branchen,
+            boersennotiert_ausschliessen=boersennotiert_ausschliessen,
         )
         # Escalation is the stronger model looking at the same article, so its
         # company reading supersedes phase one's. Until 2026-08-09 this path

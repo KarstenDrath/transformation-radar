@@ -202,8 +202,6 @@ def test_hard_company_exclusion_also_applies_without_a_target_signal(tmp_path: P
     Before ADR-0023 a non-target finding disappeared from the report, so leaving
     it unchecked was invisible. Now it stays visible and ranks lower -- which
     means an excluded company would reach the customer's workbook unflagged.
-    Measured on the production database at the time: Volkswagen and
-    Hypovereinsbank sat there as `kein_zielsignal` and had never been checked.
     """
     conn = connect(tmp_path / "scanner.db")
     init_schema(conn)
@@ -211,7 +209,7 @@ def test_hard_company_exclusion_also_applies_without_a_target_signal(tmp_path: P
     payload = _payload()
     payload["ergebnis"] = "kein_zielsignal"
     payload["firma_eigentuemer"] = {
-        "wert": "boersennotiert",
+        "wert": "private_equity",
         "begruendung": "im Artikel ausdrücklich genannt",
     }
 
@@ -222,8 +220,38 @@ def test_hard_company_exclusion_also_applies_without_a_target_signal(tmp_path: P
         "SELECT ergebnis, begruendung, firma_status FROM assessments WHERE stufe = 'classify'"
     ).fetchone()
     assert row["ergebnis"] == "ausgeschlossen"
-    assert "regel_boersennotiert_modellhinweis" in row["begruendung"]
+    assert "regel_private_equity_modellhinweis" in row["begruendung"]
     assert row["firma_status"] == "ausgeschlossen"
+
+
+def test_listed_company_is_not_excluded_while_the_switch_is_off(tmp_path: Path) -> None:
+    """config/boersennotiert.yaml carries `aktiv: false` since 12.08.2026.
+
+    The name list in rules.py obeyed that switch, the model's ownership reading
+    here did not: 76 findings -- BMW, Telekom, Volkswagen among them -- were
+    still excluded as listed. The switch must govern both gates.
+    """
+    conn = connect(tmp_path / "scanner.db")
+    init_schema(conn)
+    run_id = _seed(conn)
+    payload = _payload()
+    payload["firma_eigentuemer"] = {
+        "wert": "boersennotiert",
+        "begruendung": "im Artikel ausdrücklich genannt",
+    }
+
+    classify.run(conn, run_id, claude_adapter=FakeAdapter(payload))
+
+    row = conn.execute(
+        "SELECT ergebnis, begruendung FROM assessments WHERE stufe = 'classify'"
+    ).fetchone()
+    assert row["ergebnis"] != "ausgeschlossen"
+    assert "regel_boersennotiert_modellhinweis" not in row["begruendung"]
+    # Switched back on, the same reading excludes again.
+    grund, _ = classify._zielgruppen_ausschluss(  # pyright: ignore[reportPrivateUsage]
+        payload, boersennotiert_ausschliessen=True
+    )
+    assert grund == "regel_boersennotiert_modellhinweis"
 
 
 def test_industry_on_the_customers_exclusion_list_is_rejected(tmp_path: Path) -> None:

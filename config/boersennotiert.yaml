@@ -71,6 +71,12 @@ stand: "2026-08-12"
 # Boersennotierung darf die Rangfolge beeinflussen, nur nicht mehr
 # ausschliessen. Umkehrbar durch ein einziges Wort hier.
 #
+# Der Schalter wirkt auf BEIDE Stellen: die Namensliste in scanner/rules.py
+# und die Einschätzung der Eigentümerstruktur durch das Modell in
+# scanner/classify.py. Bis zum 21.11.2026 beachtete nur die Namensliste ihn;
+# 76 Funde (BMW, Telekom, Volkswagen u. a.) wurden deshalb weiter als
+# börsennotiert aussortiert.
+#
 # Der Schalter steht bewusst IN DIESER DATEI und nicht in lauf.yaml: Die
 # Regelversion (scanner/rules.regelversion) hasht genau die drei
 # Ausschlusslisten. Nur so wirkt die Aenderung rueckwirkend auf die 24 bereits
