@@ -43,10 +43,17 @@ REGELN: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("zu_klein", ("zu klein",)),
     ("formalie", ("umfirmierung", "registereintrag")),
     ("insolvenz", ("insolvenz", "nsolvenz")),
-    ("personalwechsel", ("aufsichtsrat", "personeller wechsel", "abgang eines")),
+    (
+        "personalwechsel",
+        ("aufsichtsrat", "personeller wechsel", "abgang eines", "jobwechsel", "cfo wechsel"),
+    ),
     ("vorbei", ("zu alt", "abgeschlossen", "vollzogen")),
-    ("finanzvorgang", ("verkauf", "joint venture")),
-    ("zielgruppe", ("us gesteuert", "bank")),
+    (
+        "finanzvorgang",
+        ("verkauf", "joint venture", "finanz", "kapitalma", "asset deal", "carve"),
+    ),
+    # A municipality is not a company (ADR-0035) and therefore outside the target group.
+    ("zielgruppe", ("us gesteuert", "bank", "branche", "oberbürgermeister")),
     (
         "kein_anlass",
         (
@@ -58,6 +65,11 @@ REGELN: tuple[tuple[str, tuple[str, ...]], ...] = (
             "lehrwerkstatt",
             "zusammenlegung",
             "kostenbedingt",
+            # Added for the notes of 16.11.2026.
+            "kein transformationsbezug",
+            "transformation nicht erkennbar",
+            "nicht nach transformation",
+            "tarifrunde",
         ),
     ),
 )
