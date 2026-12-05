@@ -34,6 +34,11 @@ class Grund:
     schluessel: str
     text: str
     aktiv: bool = True
+    # Whether the reason describes the company rather than the one article
+    # (ADR-0037): a company that is too small stays too small when the next
+    # article about it arrives, an article without an occasion says nothing
+    # about the next one.
+    gilt_fuer_firma: bool = False
 
 
 def lade_gruende(config_dir: Path | None = None) -> tuple[Grund, ...]:
@@ -56,7 +61,14 @@ def lade_gruende(config_dir: Path | None = None) -> tuple[Grund, ...]:
         if "," in text:
             # The comma separates values in an Excel list validation.
             raise KonfigurationsFehler(f"{KONFIG_DATEI}: Kein Komma im Text erlaubt: {text!r}")
-        gruende.append(Grund(schluessel, text, bool(eintrag.get("aktiv", True))))
+        gruende.append(
+            Grund(
+                schluessel,
+                text,
+                bool(eintrag.get("aktiv", True)),
+                bool(eintrag.get("gilt_fuer_firma", False)),
+            )
+        )
 
     for feld in ("schluessel", "text"):
         werte = [getattr(g, feld) for g in gruende]

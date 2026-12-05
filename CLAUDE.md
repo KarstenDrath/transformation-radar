@@ -201,6 +201,7 @@ Alle in `docs/adr/`, Vorlage in `docs/adr/TEMPLATE.md`. Die tragenden:
 | [0034](docs/adr/ADR-0034-nur-transformationsfaelle-und-mindestgroesse.md) | In die Liste nur Fälle mit Phase und ab Mindestgröße (500 MA / 400 Mio. €); der Rest steht im Blatt „Aussortiert“ |
 | [0035](docs/adr/ADR-0035-finanzvorgang-und-einrichtung-sind-kein-anlass.md) | Reiner Finanz- oder Rechtsvorgang und Einrichtungen ohne Unternehmensform bekommen keine Phase — gemessen an 48 Entscheidungen, kein Lead verloren |
 | [0036](docs/adr/ADR-0036-grund-als-feste-kategorie.md) | Der Grund einer Entscheidung als feste Kategorie in eigener Tabelle — zählbar, ohne die Eichgrundlage doppelt zu zählen |
+| [0037](docs/adr/ADR-0037-szenario-firmenablehnung-eine-zeile-je-firma.md) | Spalte „Transformationsszenario“ (anstehend / abgeschlossen / gescheitert); Freigabe schlägt späteren Regelausschluss; Ablehnung „zu klein“, „Zielgruppe“, „bereits Kunde“ gilt für die Firma; eine Zeile je Firma; Anlass „sonstiges“ ohne Szenario |
 
 Vollständige Liste inklusive der überholten: `ls docs/adr/`.
 

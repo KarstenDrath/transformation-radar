@@ -68,6 +68,7 @@ from scanner.claude import (
     ServerToolFortsetzungUeberschritten,
     lade_yaml,
 )
+from scanner.rules import normalisiere_firmenname
 from scanner.uebernahme import aus_vorherigem_bericht
 
 BERICHTE_DIR = Path(__file__).resolve().parent.parent / "berichte"
@@ -577,6 +578,18 @@ FROM assessments a
 JOIN (
     SELECT f.id AS finding_id,
            CASE
+               -- A finding the reader released keeps its content verdict even
+               -- when a later rules pass excludes it. The rules stage re-judges
+               -- the stock, and the age limit turns every finding into an
+               -- exclusion sooner or later; without this branch a released
+               -- lead left the list in the run after its release (ADR-0031).
+               WHEN regel.ergebnis = 'ausgeschlossen'
+                    AND inhalt.id IS NOT NULL
+                    AND (SELECT rd.entscheidung FROM review_decisions rd
+                         JOIN assessments ra ON ra.id = rd.assessment_id
+                         WHERE ra.finding_id = f.id
+                         ORDER BY rd.entschieden_am DESC, rd.id DESC LIMIT 1) = 'freigegeben'
+                    THEN inhalt.id
                WHEN regel.ergebnis = 'ausgeschlossen' THEN regel.id
                WHEN inhalt.id IS NOT NULL THEN inhalt.id
                ELSE regel.id
@@ -685,6 +698,81 @@ KEINE_FIRMA_ZUGEORDNET = "Firma nicht eindeutig zugeordnet"
 def behalten(zeile: KandidatZeile) -> bool:
     """Whether this row stays in the list because the reader decided so."""
     return zeile.reviewstatus in BEHALTEN_ENTSCHEIDUNGEN
+
+
+def firmenschluessel(name: str, fuellwoerter: list[str]) -> str:
+    """A company name folded for matching two spellings of the same company.
+
+    Legal forms go first (rules.normalisiere_firmenname), then the filler
+    words from config/lauf.yaml. Comparison on the result is exact equality:
+    "Fiege Digital" and "Fiege-Gruppe" stay two companies, "Dr. Beckmann
+    Group" and "Dr. Beckmann" become one (ADR-0037).
+    """
+    woerter = normalisiere_firmenname(name).split()
+    fuell = {w.casefold() for w in fuellwoerter}
+    kern = [w for w in woerter if w not in fuell]
+    # A name made only of filler words ("Holding") keeps them, otherwise every
+    # such name would collapse into the same empty key.
+    return " ".join(kern or woerter)
+
+
+def _abgelehnte_firmen(
+    conn: sqlite3.Connection,
+    grund_liste: tuple[gruende.Grund, ...],
+    fuellwoerter: list[str],
+) -> dict[str, tuple[str, int, str]]:
+    """Name key -> (reason text, finding id, date) of a company-level rejection.
+
+    Only findings whose CURRENT decision is a rejection and whose CURRENT
+    reason is marked `gilt_fuer_firma` in config/ablehnungsgruende.yaml count:
+    a rejection later turned into a release, or a reason later corrected,
+    lifts the company again.
+    """
+    firmen_gruende = {g.schluessel for g in grund_liste if g.gilt_fuer_firma}
+    if not firmen_gruende:
+        return {}
+    zeilen = conn.execute(
+        """
+        SELECT f.id AS finding_id,
+               COALESCE(c.name, (SELECT a.firma_name FROM assessments a
+                                 WHERE a.finding_id = f.id AND a.firma_name IS NOT NULL
+                                 ORDER BY a.id DESC LIMIT 1)) AS firma,
+               (SELECT rg.grund FROM review_gruende rg WHERE rg.finding_id = f.id
+                ORDER BY rg.id DESC LIMIT 1) AS grund,
+               (SELECT rd.entscheidung FROM review_decisions rd
+                JOIN assessments ra ON ra.id = rd.assessment_id
+                WHERE ra.finding_id = f.id
+                ORDER BY rd.entschieden_am DESC, rd.id DESC LIMIT 1) AS entscheidung,
+               (SELECT rd.entschieden_am FROM review_decisions rd
+                JOIN assessments ra ON ra.id = rd.assessment_id
+                WHERE ra.finding_id = f.id
+                ORDER BY rd.entschieden_am DESC, rd.id DESC LIMIT 1) AS entschieden_am
+        FROM findings f
+        LEFT JOIN companies c ON c.id = f.company_id
+        WHERE f.id IN (SELECT finding_id FROM review_gruende)
+        ORDER BY f.id
+        """
+    ).fetchall()
+    ergebnis: dict[str, tuple[str, int, str]] = {}
+    for zeile in zeilen:
+        if zeile["entscheidung"] != "abgelehnt" or zeile["grund"] not in firmen_gruende:
+            continue
+        if not zeile["firma"]:
+            continue
+        datum = ""
+        if zeile["entschieden_am"]:
+            try:
+                datum = datetime.fromisoformat(str(zeile["entschieden_am"])[:10]).strftime(
+                    "%d.%m.%Y"
+                )
+            except ValueError:
+                datum = ""
+        ergebnis[firmenschluessel(str(zeile["firma"]), fuellwoerter)] = (
+            gruende.als_text(str(zeile["grund"]), grund_liste),
+            int(zeile["finding_id"]),
+            datum,
+        )
+    return ergebnis
 
 
 @dataclass(frozen=True)
@@ -900,10 +988,10 @@ def _legenden_wertetabellen(
         "coaching_offenheit": "Offenheit für Coaching",
     }
     kat_namen = {
-        "ANBAHNUNG": "Anbahnung — Transformation beginnt",
-        "KRISE": "Krise — gescheitert oder Führungskrise",
-        "ERFOLG": "Erfolg — Transformation gelungen",
-        "keine": "ohne Einordnung",
+        "ANBAHNUNG": "Anbahnung — Transformation anstehend",
+        "KRISE": "Krise — Transformation gescheitert oder Führungskrise",
+        "ERFOLG": "Erfolg — Transformation abgeschlossen",
+        "keine": "kein Szenario erkennbar",
     }
     urteil_namen = {
         "zielsignal": "Passt zum Kriterium",
@@ -2968,23 +3056,6 @@ def run(
         # rather than dropped.
 
     kandidaten.sort(key=_sortierschluessel)
-    # One real occurrence gets one place in the ranking even when several
-    # sources reported it. Without an event association, fall back to one row
-    # per company; unknown-company rows remain independent findings.
-    #
-    # ADR-0031: Eine Zeile, die der Leser freigegeben hat, ist von dieser Regel
-    # ausgenommen. Sonst verschwände sie in der Woche, in der zur selben Firma
-    # eine neue Meldung eintrifft -- und mit ihr der Aufhänger, die Notiz und
-    # der Grund, warum sie freigegeben wurde. Die Firma steht dann zweimal im
-    # Blatt: einmal der neue Fund, einmal der behaltene. Das ist gewollt.
-    eindeutige_kandidaten: list[KandidatZeile] = []
-    bekannte_gruppen: set[str] = set()
-    for kandidat in kandidaten:
-        if kandidat.gruppenschluessel in bekannte_gruppen and not behalten(kandidat):
-            continue
-        bekannte_gruppen.add(kandidat.gruppenschluessel)
-        eindeutige_kandidaten.append(kandidat)
-    kandidaten = eindeutige_kandidaten
 
     # ADDED 12.08.2026. ADR-0023 says a judged finding is ranked last rather
     # than dropped -- written when a run judged a few hundred findings. After
@@ -3024,12 +3095,102 @@ def run(
                     kandidat.nummer,
                     kandidat.firma,
                     "Keine Transformation erkennbar: Die Bewertung ordnet die Meldung "
-                    "keiner der drei Phasen zu (beginnt, gelungen, gescheitert).",
-                    "keine Phase (ADR-0034)",
+                    "keinem der drei Szenarien zu (anstehend, abgeschlossen, gescheitert).",
+                    "kein Szenario (ADR-0034)",
                     kandidat.quelle_url,
                 )
             )
         kandidaten = mit_phase
+    # ADR-0037: an occasion type that carries no scenario leaves the list,
+    # whatever category the classifier gave it. Measured on 158 decisions:
+    # "sonstiges" was rejected 53 times and released once.
+    anlass_ohne_szenario = {str(a) for a in bericht_cfg.get("anlass_ohne_szenario") or []}
+    if anlass_ohne_szenario:
+        mit_anlass: list[KandidatZeile] = []
+        for kandidat in kandidaten:
+            if kandidat.anlassart not in anlass_ohne_szenario or behalten(kandidat):
+                mit_anlass.append(kandidat)
+                continue
+            ausgeschlossen.append(
+                (
+                    kandidat.nummer,
+                    kandidat.firma,
+                    "Kein Transformationsanlass: Die Meldung nennt weder Führungswechsel noch "
+                    "Fusion, Umbau, Tarifvereinbarung oder ein Führungsprogramm "
+                    f"(„{excel.klartext(kandidat.anlassart, excel.ANLASS_KLARTEXT)}“).",
+                    "kein Szenario (ADR-0037)",
+                    kandidat.quelle_url,
+                )
+            )
+        kandidaten = mit_anlass
+
+    # ADR-0037: a rejection whose reason describes the company -- too small,
+    # outside the target group, already a client -- also holds for the next
+    # article about it. Matched by name key, not by company id, because the
+    # company recognition files "Laurens-Spethmann-Holding" and "Laurens
+    # Spethmann Holding AG & Co. KG" as two companies.
+    fuellwoerter = [str(w) for w in bericht_cfg.get("firmenname_fuellwoerter") or []]
+    abgelehnte_firmen = _abgelehnte_firmen(conn, grund_liste, fuellwoerter)
+    nicht_abgelehnt: list[KandidatZeile] = []
+    for kandidat in kandidaten:
+        frueher = abgelehnte_firmen.get(firmenschluessel(kandidat.firma, fuellwoerter))
+        if frueher is None or frueher[1] == kandidat.finding_id or behalten(kandidat):
+            nicht_abgelehnt.append(kandidat)
+            continue
+        grund_text, fund_nr, datum = frueher
+        ausgeschlossen.append(
+            (
+                kandidat.nummer,
+                kandidat.firma,
+                f"Firma früher abgelehnt: {grund_text} (Fund-Nr. {fund_nr}"
+                + (f", am {datum}" if datum else "")
+                + "). Wer die Firma trotzdem verfolgen will, gibt diese Meldung frei.",
+                "Firma abgelehnt (ADR-0037)",
+                kandidat.quelle_url,
+            )
+        )
+    kandidaten = nicht_abgelehnt
+
+    # One company gets one row, even when several sources or several events
+    # report it: two reports on the same job cuts at O2, filed as two events,
+    # used to fill two rows. The best-ranked row stands for the company; the
+    # others go to "Aussortiert" with a pointer to it. Rows without a known
+    # company stay independent findings.
+    #
+    # ADR-0031: a released row is exempt from this rule, otherwise it would
+    # vanish in the week a new article about the same company arrives -- and
+    # with it the starter, the note and the reason it was released. The
+    # company may then stand twice: the new finding and the kept one. Two
+    # released rows of the same company are collapsed to the better one.
+    eindeutige_kandidaten: list[KandidatZeile] = []
+    erste_zeile: dict[str, KandidatZeile] = {}
+    behaltene_gruppen: set[str] = set()
+    for kandidat in kandidaten:
+        if kandidat.company_id is not None and kandidat.firma:
+            gruppe = "firma:" + (
+                firmenschluessel(kandidat.firma, fuellwoerter) or str(kandidat.company_id)
+            )
+        else:
+            gruppe = kandidat.gruppenschluessel
+        vorhanden = erste_zeile.get(gruppe)
+        if vorhanden is None or (behalten(kandidat) and gruppe not in behaltene_gruppen):
+            erste_zeile.setdefault(gruppe, kandidat)
+            if behalten(kandidat):
+                behaltene_gruppen.add(gruppe)
+            eindeutige_kandidaten.append(kandidat)
+            continue
+        ausgeschlossen.append(
+            (
+                kandidat.nummer,
+                kandidat.firma,
+                f"Weitere Meldung zu {vorhanden.firma}: Die Firma steht schon in der "
+                f"Kandidatenliste (Fund-Nr. {vorhanden.finding_id}).",
+                "eine Zeile je Firma (ADR-0037)",
+                kandidat.quelle_url,
+            )
+        )
+    kandidaten = eindeutige_kandidaten
+
     mindestgroesse = dict(bericht_cfg.get("mindestgroesse") or {})
 
     def _zu_klein(k: KandidatZeile) -> str | None:

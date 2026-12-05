@@ -171,7 +171,7 @@ def test_report_is_formula_free_and_reexport_uses_cached_text(tmp_path: Path) ->
         "Unternehmen",
         "Behalten",
         "Kennzahlen",
-        "Phase",
+        "Transformationsszenario",
         "Bewertung",
         "Was ist passiert?",
         "Erschienen",
@@ -441,7 +441,7 @@ def test_nur_faelle_mit_phase_und_ausreichender_groesse_in_der_liste(tmp_path: P
     aussortiert = " ".join(
         str(zelle or "") for z in mappe["Aussortiert"].iter_rows(values_only=True) for zelle in z
     )
-    assert "Firma 0 GmbH" in aussortiert and "keine Phase (ADR-0034)" in aussortiert
+    assert "Firma 0 GmbH" in aussortiert and "kein Szenario (ADR-0034)" in aussortiert
     assert "Firma 2 GmbH" in aussortiert and "Zu klein: Mitarbeitende rund 220" in aussortiert
 
     # Für die zu kleine Firma wird weder ein Aufhänger noch ein Name gesucht.
@@ -1226,3 +1226,176 @@ def test_berichtsordner_aus_der_config(tmp_path: Path) -> None:
     lauf.write_text(f"berichte_ordner: '{(tmp_path / 'fehlt').as_posix()}'\n", encoding="utf-8")
     with pytest.raises(report.BerichtsordnerFehlt, match="synchronisiert"):
         report.berichte_ordner(config_dir)
+
+
+def _liste_und_aussortiert(pfad: Path) -> tuple[list[dict[str, Any]], str]:
+    mappe = load_workbook(pfad, data_only=False)
+    blatt = mappe["Kandidaten"]
+    kopfzeile = next(z for z in range(1, 6) if blatt.cell(z, 1).value == "Rang")
+    kopf = [zelle.value for zelle in blatt[kopfzeile]]
+    zeilen = [
+        dict(zip(kopf, z, strict=False))
+        for z in blatt.iter_rows(min_row=kopfzeile + 1, values_only=True)
+        if z[0] is not None
+    ]
+    aussortiert = " ".join(
+        str(zelle or "") for z in mappe["Aussortiert"].iter_rows(values_only=True) for zelle in z
+    )
+    return zeilen, aussortiert
+
+
+def _bewertung_id(conn: Any, name: str) -> int:
+    return int(
+        conn.execute(
+            "SELECT id FROM assessments WHERE firma_name = ? AND stufe = 'classify'", (name,)
+        ).fetchone()[0]
+    )
+
+
+def _finding_id(conn: Any, name: str) -> int:
+    return int(
+        conn.execute(
+            "SELECT finding_id FROM assessments WHERE firma_name = ? AND stufe = 'classify'",
+            (name,),
+        ).fetchone()[0]
+    )
+
+
+def _entscheide(conn: Any, name: str, entscheidung: str, grund: str | None = None) -> None:
+    conn.execute(
+        """INSERT INTO review_decisions
+           (assessment_id, entscheidung, begruendung, entschieden_von, entschieden_am)
+           VALUES (?, ?, 'Test', 'Test', '2026-08-06')""",
+        (_bewertung_id(conn, name), entscheidung),
+    )
+    if grund is not None:
+        conn.execute(
+            """INSERT INTO review_gruende (finding_id, grund, erfasst_von, erfasst_am)
+               VALUES (?, ?, 'Test', '2026-08-06')""",
+            (_finding_id(conn, name), grund),
+        )
+
+
+def test_firmenschluessel_ignoriert_rechtsform_und_fuellwoerter() -> None:
+    fuell = ["gruppe", "group", "holding", "familienunternehmens", "co"]
+    assert report.firmenschluessel("Dr. Beckmann Group", fuell) == report.firmenschluessel(
+        "Dr. Beckmann", fuell
+    )
+    assert report.firmenschluessel(
+        "Laurens Spethmann Holding AG & Co. KG", fuell
+    ) == report.firmenschluessel("Laurens-Spethmann-Holding", fuell)
+    assert report.firmenschluessel("Fiege Digital", fuell) != report.firmenschluessel(
+        "Fiege-Gruppe", fuell
+    )
+    # Ein Name nur aus Füllwörtern behält sie, statt leer zu werden.
+    assert report.firmenschluessel("Holding", fuell) == "holding"
+
+
+def test_freigabe_ueberlebt_spaeteren_regelausschluss(tmp_path: Path) -> None:
+    """ADR-0031: a later rules pass (age limit) must not drop a released row."""
+    conn = connect(tmp_path / "scanner.db")
+    init_schema(conn)
+    run_id = _seed(conn)
+    _entscheide(conn, "Firma 4 GmbH", "freigegeben")
+    for name in ("Firma 4 GmbH", "Firma 5 GmbH"):
+        conn.execute(
+            """INSERT INTO assessments
+               (finding_id, stufe, ergebnis, begruendung, firma_name, bewertet_am, run_id)
+               VALUES (?, 'rules', 'ausgeschlossen',
+                       'regel_alter_ueberschritten: Meldung ist 27 Tage alt, Grenze sind 14',
+                       ?, '2026-08-07', ?)""",
+            (_finding_id(conn, name), name, run_id),
+        )
+    conn.commit()
+
+    pfad = report.run(conn, run_id, berichte_dir=tmp_path / "b", claude_adapter=FakeAdapter())
+    zeilen, aussortiert = _liste_und_aussortiert(pfad)
+    firmen = {z["Unternehmen"] for z in zeilen}
+    assert "Firma 4 GmbH" in firmen
+    assert "Firma 5 GmbH" not in firmen
+    assert "Firma 5 GmbH" in aussortiert
+
+
+def test_ablehnung_mit_firmengrund_gilt_fuer_naechste_meldung(tmp_path: Path) -> None:
+    """ADR-0037: "zu klein" holds for the company, "kein Anlass" only for the article."""
+    conn = connect(tmp_path / "scanner.db")
+    init_schema(conn)
+    run_id = _seed(conn)
+    # Zweite Meldung zu Firma 2 (zu klein) und Firma 3 (kein Anlass), unter
+    # einer anderen Schreibweise des Namens.
+    for name, neuer_name in (("Firma 2 GmbH", "Firma 2 Gruppe"), ("Firma 3 GmbH", "Firma 3")):
+        company_id = conn.execute(
+            "INSERT INTO companies (name, name_normalisiert, erstmals_gesehen) "
+            "VALUES (?, ?, '2026-08-06')",
+            (neuer_name, f"{neuer_name.lower()} zweitname"),
+        ).lastrowid
+        finding_id = conn.execute(
+            """INSERT INTO findings (company_id, titel, quelle_url, quelle_domain, roh_text,
+                   url_hash, inhalt_hash, gefunden_am, anlassart, run_id)
+               VALUES (?, 'Neu', ?, 'example.com', 'Beleg im Volltext', ?, ?, ?,
+                       'reorganisation', ?)""",
+            (
+                company_id,
+                f"https://example.com/neu/{name}",
+                f"neu-{name}",
+                f"neu-inhalt-{name}",
+                date.today().isoformat(),
+                run_id,
+            ),
+        ).lastrowid
+        conn.execute(
+            """INSERT INTO assessments
+               (finding_id, stufe, ergebnis, kategorie, konfidenz, begruendung, belegzitat,
+                belegzitat_geprueft, modell, prompt_version, anlassart, firma_name,
+                firma_status, bewertet_am, run_id)
+               VALUES (?, 'classify', 'zielsignal', 'ANBAHNUNG', 0.9, 'Begründung',
+                       'Beleg im Volltext', 1, 'test-model', 'classify@test',
+                       'reorganisation', ?, 'geklaert', '2026-08-06', ?)""",
+            (finding_id, neuer_name, run_id),
+        )
+    _entscheide(conn, "Firma 2 GmbH", "abgelehnt", "zu_klein")
+    _entscheide(conn, "Firma 3 GmbH", "abgelehnt", "kein_anlass")
+    conn.commit()
+
+    pfad = report.run(conn, run_id, berichte_dir=tmp_path / "b", claude_adapter=FakeAdapter())
+    zeilen, aussortiert = _liste_und_aussortiert(pfad)
+    firmen = {z["Unternehmen"] for z in zeilen}
+    assert "Firma 2 Gruppe" not in firmen
+    assert "Firma früher abgelehnt: zu klein" in aussortiert
+    assert "Firma 3" in firmen
+
+
+def test_eine_zeile_je_firma_und_kein_szenario_bei_sonstigem_anlass(tmp_path: Path) -> None:
+    """ADR-0037: one row per company; occasion "sonstiges" goes to "Aussortiert"."""
+    conn = connect(tmp_path / "scanner.db")
+    init_schema(conn)
+    run_id = _seed(conn)
+    # Zwei Firmen, die in Wahrheit eine sind: Firma 7 heisst jetzt wie Firma 6,
+    # mit Zusatz „Holding“. Die besser bewertete Zeile bleibt.
+    conn.execute(
+        "UPDATE companies SET name = 'Firma 6 Holding GmbH' WHERE name = 'Firma 7 GmbH'"
+    )
+    conn.execute(
+        "UPDATE assessments SET anlassart = 'sonstiges' WHERE firma_name = 'Firma 8 GmbH'"
+    )
+    # Freigegeben bleibt auch bei sonstigem Anlass (ADR-0031).
+    conn.execute(
+        "UPDATE assessments SET anlassart = 'sonstiges' WHERE firma_name = 'Firma 9 GmbH'"
+    )
+    _entscheide(conn, "Firma 9 GmbH", "freigegeben")
+    conn.commit()
+
+    pfad = report.run(conn, run_id, berichte_dir=tmp_path / "b", claude_adapter=FakeAdapter())
+    zeilen, aussortiert = _liste_und_aussortiert(pfad)
+    firmen = [z["Unternehmen"] for z in zeilen]
+    assert firmen.count("Firma 6 Holding GmbH") + firmen.count("Firma 6 GmbH") == 1
+    assert "eine Zeile je Firma (ADR-0037)" in aussortiert
+    assert "Firma 8 GmbH" not in firmen
+    assert "kein Szenario (ADR-0037)" in aussortiert
+    assert "Firma 9 GmbH" in firmen
+    assert {z["Transformationsszenario"] for z in zeilen} <= {
+        "Transformation anstehend",
+        "Transformation abgeschlossen",
+        "Transformation gescheitert / Krise",
+        "kein Szenario erkennbar",
+    }

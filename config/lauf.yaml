@@ -233,6 +233,28 @@ bericht:
   # Freigegebene Zeilen bleiben immer in der Liste (ADR-0031).
   nur_mit_phase: true
 
+  # ADR-0037: Anlassarten, die kein Transformationsszenario tragen. Eine Meldung
+  # mit einem dieser Anlässe steht im Blatt „Aussortiert“, auch wenn die
+  # Bewertung ihr ein Szenario gegeben hat. Gemessen an 158 Entscheidungen bis
+  # zum 05.12.2026: „sonstiges“ wurde 53-mal abgelehnt und einmal freigegeben,
+  # und dieser eine Fall bleibt als freigegebener ohnehin (ADR-0031).
+  anlass_ohne_szenario:
+    - sonstiges
+
+  # ADR-0037: Wörter, die beim Abgleich zweier Firmennamen nicht zählen —
+  # zusätzlich zu den Rechtsformen. Ohne sie standen „Dr. Beckmann Group“ und
+  # „Dr. Beckmann“ als zwei Firmen in derselben Liste. Nur Wörter, die keine
+  # eigene Firma bezeichnen: „Digital“ oder „Logistik“ gehören nicht hierher,
+  # „Fiege Digital“ ist nicht die „Fiege-Gruppe“.
+  firmenname_fuellwoerter:
+    - gruppe
+    - group
+    - unternehmensgruppe
+    - holding
+    - familienunternehmen
+    - familienunternehmens
+    - co
+
   # ADR-0034: Untergrenze der Zielgruppe. Eine belegte Angabe unter einer der
   # beiden Grenzen genügt zum Aussortieren. Ohne belegte oder ohne lesbare
   # Zahl bleibt die Firma in der Liste. 0 schaltet eine Grenze ab.

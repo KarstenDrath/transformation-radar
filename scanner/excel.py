@@ -151,15 +151,16 @@ KANDIDATEN_SPALTEN: tuple[Spalte, ...] = (
         "Berichten, selbst wenn die neue Meldung sie nicht nennt.",
     ),
     Spalte(
-        "Phase",
-        22,
+        "Transformationsszenario",
+        26,
         "phase",
         "Wo das Unternehmen im Veränderungsverlauf steht — die wichtigste Einzelinformation "
         "für die Frage, ob sich ein Anruf jetzt lohnt. "
-        "GRÜN „Transformation beginnt“: Der Bedarf entsteht gerade, früher Kontakt hat den "
+        "GRÜN „Transformation anstehend“: Der Bedarf entsteht gerade, früher Kontakt hat den "
         "grössten Einfluss (Abschnitt 5.1 der Spezifikation). "
-        "GELB „Krise“: Bedarf ist da, aber die Ansprache braucht Fingerspitzengefühl. "
-        "GRAU „Transformation gelungen“: Der Wandel liegt hinter dem Unternehmen — als "
+        "GELB „Transformation gescheitert / Krise“: Bedarf ist da, aber die Ansprache "
+        "braucht Fingerspitzengefühl. "
+        "GRAU „Transformation abgeschlossen“: Der Wandel liegt hinter dem Unternehmen — als "
         "Referenz interessant, für einen Erstkontakt zu spät. "
         "Abgeleitet aus der Zeitform der Belegstelle, nicht aus dem Gesamteindruck.",
     ),
@@ -375,10 +376,10 @@ KATEGORIE_KLARTEXT = {
     # "keine" is a literal value in the database, not a missing one -- it means
     # the classification ran and assigned no category. Without this entry it
     # reached the sheet verbatim as: Art des Signals: „keine" wurde zu ...
-    "keine": "noch keine Einordnung",
-    "ANBAHNUNG": "Transformation beginnt",
-    "ERFOLG": "Transformation gelungen",
-    "KRISE": "Krise / gescheitert",
+    "keine": "kein Szenario erkennbar",
+    "ANBAHNUNG": "Transformation anstehend",
+    "ERFOLG": "Transformation abgeschlossen",
+    "KRISE": "Transformation gescheitert / Krise",
 }
 
 
@@ -395,12 +396,12 @@ def klartext(wert: str | None, tabelle: dict[str, str]) -> str:
 
 # Which verdict gets which fill. Keyed on the plain-language text the reader
 # sees, so this table and the sheet can never drift apart.
-# Die Phase steuert, WANN man anruft — deshalb eine eigene Skala.
+# Das Szenario steuert, WANN man anruft — deshalb eine eigene Skala.
 PHASE_FARBE = {
-    "Transformation beginnt": GRUEN,
-    "Krise / gescheitert": GELB,
-    "Transformation gelungen": GRAU,
-    "noch keine Einordnung": WEISS,
+    "Transformation anstehend": GRUEN,
+    "Transformation gescheitert / Krise": GELB,
+    "Transformation abgeschlossen": GRAU,
+    "kein Szenario erkennbar": WEISS,
 }
 
 URTEIL_FARBE = {

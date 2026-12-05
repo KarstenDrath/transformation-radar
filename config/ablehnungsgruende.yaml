@@ -11,13 +11,21 @@
 #   dann aus dem Auswahlmenü, bereits gespeicherte Einträge bleiben lesbar.
 # - Alle Texte zusammen dürfen 250 Zeichen nicht überschreiten. Das ist die
 #   Grenze, die Excel einem Auswahlmenü setzt.
+# - `gilt_fuer_firma: true` heißt: Der Grund beschreibt das Unternehmen, nicht
+#   die einzelne Meldung (ADR-0037). Eine spätere Meldung zur selben Firma kommt
+#   dann gar nicht erst in die Kandidatenliste, sondern steht mit Verweis auf die
+#   frühere Ablehnung im Blatt „Aussortiert“. Wer das für eine Firma nicht will,
+#   gibt die neue Meldung frei.
 gruende:
   - schluessel: zu_klein
     text: zu klein # (25)
+    gilt_fuer_firma: true
   - schluessel: formalie
     text: nur Formalie # Umfirmierung, Registereintrag (13)
   - schluessel: insolvenz
     text: Insolvenz # (7)
+    # Bewusst nur für die Meldung: Auf eine Insolvenz folgt oft ein neuer
+    # Eigentümer oder ein Sanierungsplan -- genau der Anlass, den das Radar sucht.
   - schluessel: personalwechsel
     text: nur Personalwechsel # Einzelperson geht oder kommt, kein Umbau (3)
   - schluessel: kein_anlass
@@ -28,7 +36,9 @@ gruende:
     text: Verkauf oder Finanzvorgang # Spartenverkauf, Joint Venture (3)
   - schluessel: zielgruppe
     text: Zielgruppe ausgeschlossen # Ausland, Bank, Finanzinvestor (2)
+    gilt_fuer_firma: true
   - schluessel: bereits_kunde
     text: bereits Kunde
+    gilt_fuer_firma: true
   - schluessel: sonstiges
     text: Sonstiges # (1)

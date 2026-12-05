@@ -195,6 +195,14 @@ aussortieren. Was nicht ins Menü passt: „Sonstiges“ wählen und in Worten i
 Notiz schreiben. Die Liste der Gründe steht in `config/ablehnungsgruende.yaml`
 und lässt sich dort ändern.
 
+**Manche Gründe gelten für die ganze Firma** (seit 05.12.2026, ADR-0037): Lehnen
+Sie einen Fall als „zu klein“, „Zielgruppe ausgeschlossen“ oder „bereits Kunde“
+ab, kommt auch die nächste Meldung zu dieser Firma nicht mehr in die Liste. Sie
+steht dann im Blatt „Aussortiert“ mit einem Verweis auf Ihre Ablehnung. Alle
+anderen Gründe, etwa „kein echter Anlass“ oder „Insolvenz“, gelten nur für die
+eine Meldung. Wollen Sie eine Firma doch wieder sehen, geben Sie die neue Meldung
+frei.
+
 Das passiert von selbst. Jeder Lauf liest zuerst die zuletzt erzeugte Mappe und
 übernimmt Ihre Eintragungen, bevor er die neue schreibt. Es kostet nichts und
 dauert Sekunden.
