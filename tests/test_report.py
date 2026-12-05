@@ -1232,8 +1232,8 @@ def _liste_und_aussortiert(pfad: Path) -> tuple[list[dict[str, Any]], str]:
     mappe = load_workbook(pfad, data_only=False)
     blatt = mappe["Kandidaten"]
     kopfzeile = next(z for z in range(1, 6) if blatt.cell(z, 1).value == "Rang")
-    kopf = [zelle.value for zelle in blatt[kopfzeile]]
-    zeilen = [
+    kopf = [str(zelle.value) for zelle in blatt[kopfzeile]]
+    zeilen: list[dict[str, Any]] = [
         dict(zip(kopf, z, strict=False))
         for z in blatt.iter_rows(min_row=kopfzeile + 1, values_only=True)
         if z[0] is not None
