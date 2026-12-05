@@ -93,7 +93,12 @@ Simulation vom 05.12.2026 auf einer Kopie der Datenbank, Lauf 157, ohne Modellau
 
 - Programmstand vor dieser Entscheidung: 27 Zeilen, darunter O2 Telefónica zweimal. Die
   freigegebene Meldung zu Wortmann KG fehlte.
-- Programmstand mit dieser Entscheidung: bei der Annahme noch nicht gemessen; die Simulation lief noch.
+- Programmstand mit dieser Entscheidung: 27 Zeilen, jede Firma einmal. Wortmann KG steht wieder
+  in der Liste. Fünf Zeilen gingen nach „Aussortiert“: vier weitere Meldungen zu Firmen, die
+  schon eine Zeile haben (O2 Telefónica, Schott, GWSPA, Schleich), und POS Tuning wegen der
+  früheren Ablehnung „zu klein“. Anlassart „sonstiges“ traf in diesem Bestand keine Zeile, die
+  nicht schon wegen fehlenden Szenarios aussortiert war. Valantic bleibt als freigegebene
+  Zeile.
 
 ## Bezug
 

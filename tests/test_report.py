@@ -1372,16 +1372,10 @@ def test_eine_zeile_je_firma_und_kein_szenario_bei_sonstigem_anlass(tmp_path: Pa
     run_id = _seed(conn)
     # Zwei Firmen, die in Wahrheit eine sind: Firma 7 heisst jetzt wie Firma 6,
     # mit Zusatz „Holding“. Die besser bewertete Zeile bleibt.
-    conn.execute(
-        "UPDATE companies SET name = 'Firma 6 Holding GmbH' WHERE name = 'Firma 7 GmbH'"
-    )
-    conn.execute(
-        "UPDATE assessments SET anlassart = 'sonstiges' WHERE firma_name = 'Firma 8 GmbH'"
-    )
+    conn.execute("UPDATE companies SET name = 'Firma 6 Holding GmbH' WHERE name = 'Firma 7 GmbH'")
+    conn.execute("UPDATE assessments SET anlassart = 'sonstiges' WHERE firma_name = 'Firma 8 GmbH'")
     # Freigegeben bleibt auch bei sonstigem Anlass (ADR-0031).
-    conn.execute(
-        "UPDATE assessments SET anlassart = 'sonstiges' WHERE firma_name = 'Firma 9 GmbH'"
-    )
+    conn.execute("UPDATE assessments SET anlassart = 'sonstiges' WHERE firma_name = 'Firma 9 GmbH'")
     _entscheide(conn, "Firma 9 GmbH", "freigegeben")
     conn.commit()
 

@@ -3183,8 +3183,10 @@ def run(
             (
                 kandidat.nummer,
                 kandidat.firma,
-                f"Weitere Meldung zu {vorhanden.firma}: Die Firma steht schon in der "
-                f"Kandidatenliste (Fund-Nr. {vorhanden.finding_id}).",
+                # Not "already in the list": the row it points to can still
+                # leave later, for instance below the minimum size.
+                f"Weitere Meldung zu {vorhanden.firma}, zusammengefasst unter "
+                f"Fund-Nr. {vorhanden.finding_id}.",
                 "eine Zeile je Firma (ADR-0037)",
                 kandidat.quelle_url,
             )

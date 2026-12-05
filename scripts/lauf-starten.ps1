@@ -49,16 +49,63 @@ if (-not $env:ANTHROPIC_API_KEY) {
     exit 1
 }
 
+# Wachhalten. Am 05.12.2026 brach ein Lauf nach 80 Minuten ohne Fehlermeldung
+# ab: Der Rechner ging um 09:08 in den Standby (Windows-Ereignis 506), weil
+# fuenf Minuten lang niemand Maus oder Tastatur beruehrt hatte. Ein Lauf
+# braucht keine Eingabe und dauert Stunden -- ohne diese Anforderung schlaeft
+# der Rechner also fast immer ein. Die Anforderung gilt nur, solange dieses
+# Fenster offen ist, und aendert keine Energieeinstellung. Gegen das Zuklappen
+# des Deckels oder den Ausschaltknopf hilft sie nicht.
+$wachhalten = $false
+try {
+    Add-Type -Namespace Radar -Name Strom -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("kernel32.dll")]
+public static extern uint SetThreadExecutionState(uint esFlags);
+'@
+    # ES_CONTINUOUS (0x80000000) | ES_SYSTEM_REQUIRED (0x00000001)
+    $wachhalten = ([Radar.Strom]::SetThreadExecutionState([uint32]2147483649) -ne 0)
+} catch {
+    $wachhalten = $false
+}
+if ($wachhalten) {
+    Write-Host ' Der Rechner bleibt waehrend des Laufs wach. Deckel bitte offen lassen.'
+} else {
+    Write-Host ' WARNUNG: Der Rechner kann waehrend des Laufs einschlafen.' -ForegroundColor Yellow
+    Write-Host ' Bitte Maus gelegentlich bewegen oder Energiesparen kurz abschalten.' -ForegroundColor Yellow
+}
+
+# Protokoll. Ohne Mitschrift liess sich der Abbruch vom 05.12.2026 nur ueber das
+# Windows-Ereignisprotokoll aufklaeren. Die Datei liegt unter logs/, das nicht
+# in die Versionsverwaltung geht (Firmennamen und Adressen stehen darin).
+# UTF-8 durchgaengig: Ohne PYTHONIOENCODING scheitert Python an Zeichen wie
+# Pfeilen, sobald die Ausgabe in eine Datei umgeleitet statt ins Fenster
+# geschrieben wird; ohne PYTHONUNBUFFERED erschiene die Ausgabe erst am Ende.
+$logOrdner = Join-Path $projekt 'logs'
+New-Item -ItemType Directory -Force -Path $logOrdner | Out-Null
+$protokoll = Join-Path $logOrdner ("lauf-" + (Get-Date -Format 'yyyy-MM-dd-HHmm') + ".txt")
+$env:PYTHONIOENCODING = 'utf-8'
+$env:PYTHONUNBUFFERED = '1'
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+Write-Host " Protokoll: $protokoll"
+Write-Host ''
+
 if ($Resume -gt 0) {
     Write-Host " Setze Lauf $Resume fort."
-    uv run scanner run --resume $Resume
+    uv run scanner run --resume $Resume 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath $protokoll
 } else {
-    uv run scanner run
+    uv run scanner run 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath $protokoll
 }
+# Gleich danach sichern: Jeder weitere Befehl ueberschreibt $LASTEXITCODE.
+$code = $LASTEXITCODE
+"Exitcode: $code  Ende: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')" | Add-Content -Path $protokoll
+
+# Wachhalten wieder freigeben (ES_CONTINUOUS allein).
+if ($wachhalten) { [Radar.Strom]::SetThreadExecutionState([uint32]2147483648) | Out-Null }
+
 # 0 = sauber durch, 2 = Teilergebnis (eine Quelle war nicht erreichbar) -- beides
 # ergibt eine brauchbare Mappe. Alles andere ist ein echter Fehlschlag.
-$erfolg = ($LASTEXITCODE -eq 0 -or $LASTEXITCODE -eq 2)
-$teilergebnis = ($LASTEXITCODE -eq 2)
+$erfolg = ($code -eq 0 -or $code -eq 2)
+$teilergebnis = ($code -eq 2)
 
 Write-Host ''
 Write-Host '-----------------------------------------------------'
