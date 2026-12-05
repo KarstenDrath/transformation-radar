@@ -68,7 +68,12 @@ Write-Host ''
 # Den Bericht oeffnen -- aber nur einen, der WAEHREND dieses Laufs entstanden
 # ist. Sonst oeffnet ein gescheiterter Lauf die Mappe von letzter Woche, und
 # niemand merkt, dass nichts Neues dazugekommen ist.
-$bericht = Get-ChildItem -Path (Join-Path $projekt 'berichte') -Filter '*.xlsx' -ErrorAction SilentlyContinue |
+# Der Ordner steht in config/lauf.yaml (berichte_ordner); das Programm selbst
+# loest ihn auf, damit Skript und Lauf nie verschiedene Ordner meinen.
+$ordner = uv run python -c "from scanner.report import berichte_ordner; print(berichte_ordner())" 2>$null |
+          Select-Object -Last 1
+if (-not $ordner) { $ordner = Join-Path $projekt 'berichte' }
+$bericht = Get-ChildItem -Path $ordner -Filter '*.xlsx' -ErrorAction SilentlyContinue |
            Where-Object { -not $_.Name.StartsWith('~$') } |
            Sort-Object LastWriteTime | Select-Object -Last 1
 
@@ -82,7 +87,7 @@ if ($erfolg -and $bericht -and $bericht.LastWriteTime -gt (Get-Date).AddHours(-3
     Start-Process $bericht.FullName
 } elseif ($erfolg) {
     Write-Host ' Der Lauf ist durchgelaufen, aber es ist keine frische Arbeitsmappe' -ForegroundColor Yellow
-    Write-Host ' entstanden. Bitte im Ordner berichte nachsehen.' -ForegroundColor Yellow
+    Write-Host " entstanden. Bitte im Ordner $ordner nachsehen." -ForegroundColor Yellow
 } else {
     Write-Host ' Der Lauf wurde nicht sauber beendet.' -ForegroundColor Yellow
     Write-Host ''

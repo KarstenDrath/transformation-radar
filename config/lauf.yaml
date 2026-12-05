@@ -263,6 +263,14 @@ zeitplan:
 # hat. Ein fremder Name an dieser Stelle wäre eine falsche Zuschreibung.
 entschieden_von: 'Karsten Drath'
 
+# Wohin die Arbeitsmappe geschrieben wird und woher der nächste Lauf die
+# Eintragungen liest (ADR-0028). Seit 05.12.2026 ein mit OneDrive
+# synchronisierter SharePoint-Ordner, damit die Mappe dort bearbeitet werden
+# kann. `~` steht für den eigenen Benutzerordner. Leer = `berichte/` im
+# Projektordner. Fehlt der Ordner, bricht der Lauf vor dem ersten Kostenschritt
+# ab, statt die Mappe still an einen anderen Ort zu legen.
+berichte_ordner: '~/OneDrive - Leadership Choices GmbH/Dokumente - LC Shaking the tree/30 Organizational Coaching/10 Transformation Radar'
+
 # Wo der API-Schlüssel liegt. Der Schlüssel selbst gehört NIE in eine Datei im
 # Projektordner: alles hier kann in die Versionsverwaltung geraten, und ein
 # einmal veröffentlichter Schlüssel bleibt dort auffindbar.

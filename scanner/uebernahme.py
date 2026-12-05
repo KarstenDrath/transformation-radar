@@ -25,9 +25,10 @@ No model call, no network access, no cost.
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -63,14 +64,41 @@ class ExcelNichtLesbar(RuntimeError):
     """Raised when the workbook cannot be used as input — with a fixable reason."""
 
 
+# The date a report carries in its name ("2026-12-05.xlsx",
+# "2026-08-25-lauf-148.xlsx", or a renamed copy such as "Radar_2026-11-16.xlsx").
+_DATUM_IM_NAMEN = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
+
+
+def _berichtsdatum(pfad: Path) -> date | None:
+    treffer = _DATUM_IM_NAMEN.search(pfad.stem)
+    if treffer is None:
+        return None
+    try:
+        return date(int(treffer[1]), int(treffer[2]), int(treffer[3]))
+    except ValueError:
+        return None
+
+
 def _juengster_bericht(berichte_dir: Path) -> Path:
-    """The most recently written workbook in berichte/."""
-    dateien = [p for p in berichte_dir.glob("*.xlsx") if not p.name.startswith("~$")]
+    """The newest report in the folder, by the date in its file name.
+
+    Not by modification time. In a shared folder anyone can open last month's
+    report and type into it, which makes that file the most recently modified
+    one; reading it would carry last month's state into this week's report.
+    The modification time only breaks ties between reports of the same day.
+    Files without a date in the name are not reports of this program and are
+    ignored, so other workbooks may live in the same folder.
+    """
+    dateien = [
+        (datum, p.stat().st_mtime, p)
+        for p in berichte_dir.glob("*.xlsx")
+        if not p.name.startswith("~$") and (datum := _berichtsdatum(p)) is not None
+    ]
     if not dateien:
         raise ExcelNichtLesbar(
-            f"In {berichte_dir} liegt keine Excel-Datei. Zuerst einen Lauf ausführen."
+            f"In {berichte_dir} liegt kein Bericht dieses Programms. Zuerst einen Lauf ausführen."
         )
-    return max(dateien, key=lambda p: p.stat().st_mtime)
+    return max(dateien)[2]
 
 
 def _kopfzeile_finden(ws: Any) -> int:

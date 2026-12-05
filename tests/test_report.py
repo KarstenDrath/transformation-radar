@@ -1208,3 +1208,21 @@ def test_an_approved_row_survives_a_newer_finding_of_the_same_company(tmp_path: 
     behalten_spalte = {nummer: wert for _, wert, nummer in dieser_firma}
     assert behalten_spalte[alt_finding] == "ja"
     assert behalten_spalte[neues_finding] == ""
+
+
+def test_berichtsordner_aus_der_config(tmp_path: Path) -> None:
+    config_dir = tmp_path / "config"
+    config_dir.mkdir()
+    ziel = tmp_path / "geteilt"
+    ziel.mkdir()
+    lauf = config_dir / "lauf.yaml"
+
+    lauf.write_text(f"berichte_ordner: '{ziel.as_posix()}'\n", encoding="utf-8")
+    assert report.berichte_ordner(config_dir) == ziel
+
+    lauf.write_text("berichte_ordner: ''\n", encoding="utf-8")
+    assert report.berichte_ordner(config_dir) == report.BERICHTE_DIR
+
+    lauf.write_text(f"berichte_ordner: '{(tmp_path / 'fehlt').as_posix()}'\n", encoding="utf-8")
+    with pytest.raises(report.BerichtsordnerFehlt, match="synchronisiert"):
+        report.berichte_ordner(config_dir)

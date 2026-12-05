@@ -71,6 +71,35 @@ from scanner.claude import (
 from scanner.uebernahme import aus_vorherigem_bericht
 
 BERICHTE_DIR = Path(__file__).resolve().parent.parent / "berichte"
+
+
+class BerichtsordnerFehlt(KonfigurationsFehler):
+    """The configured report folder does not exist on this machine."""
+
+
+def berichte_ordner(config_dir: Path | None = None) -> Path:
+    """Where the workbook goes and where the next run reads entries back from.
+
+    `berichte_ordner` in lauf.yaml, typically a SharePoint library synced by
+    OneDrive; empty means `berichte/` in the project. A configured folder that
+    is missing is an error rather than a reason to fall back: a report written
+    elsewhere is a report nobody finds, and the entries made in the real folder
+    would silently stop being read.
+    """
+    wert = str(lade_yaml("lauf.yaml", config_dir).get("berichte_ordner") or "").strip()
+    if not wert:
+        return BERICHTE_DIR
+    pfad = Path(wert).expanduser()
+    if not pfad.is_absolute():
+        pfad = BERICHTE_DIR.parent / pfad
+    if not pfad.is_dir():
+        raise BerichtsordnerFehlt(
+            f"Der Berichtsordner aus config/lauf.yaml (berichte_ordner) fehlt: {pfad}. "
+            "Ist der SharePoint-Ordner auf diesem Rechner mit OneDrive synchronisiert?"
+        )
+    return pfad
+
+
 PROMPTS_DIR = Path(__file__).resolve().parent.parent / "prompts"
 AUFHAENGER_PROMPT_PATH = PROMPTS_DIR / "aufhaenger_v1.md"
 
@@ -2758,14 +2787,15 @@ def run(
     aufhaenger_pruefsumme = _prompt_pruefsumme(AUFHAENGER_PROMPT_PATH)
 
     heute = date.today()
+    # Resolved once, here: the folder entries are read from and the folder the
+    # new workbook goes to must be the same one.
+    ziel_dir = berichte_dir or berichte_ordner(config_dir)
 
     # BEFORE the query below, not after: what the reader wrote into last week's
     # workbook has to be in the database by the time this report reads from it,
     # otherwise it would appear a week late (ADR-0028). Costs nothing -- one
     # file read and a few SQLite writes, no model call.
-    uebernahme = aus_vorherigem_bericht(
-        conn, run_id, berichte_dir=berichte_dir, config_dir=config_dir
-    )
+    uebernahme = aus_vorherigem_bericht(conn, run_id, berichte_dir=ziel_dir, config_dir=config_dir)
     print(f"[scanner] {uebernahme.als_satz()}")
     for hinweis in uebernahme.hinweise:
         print(f"[scanner] Hinweis zur Übernahme: {hinweis}")
@@ -3489,7 +3519,6 @@ def run(
         betriebsstatus=betriebsstatus,
     )
 
-    ziel_dir = berichte_dir or BERICHTE_DIR
     pfad = _speichere_atomar(wb, ziel_dir, heute, run_id)
     # Only a successfully written report makes a company "gemeldet". Wording
     # generation can fail halfway through; marking earlier would hide a lead

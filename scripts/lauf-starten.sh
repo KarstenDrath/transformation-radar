@@ -46,10 +46,13 @@ echo "-----------------------------------------------------"
 echo " Ende:    $(date '+%H:%M:%S')"
 echo
 
-BERICHT=$(ls -t berichte/*.xlsx 2>/dev/null | grep -v '/~\$' | head -1)
+# Der Ordner steht in config/lauf.yaml (berichte_ordner); das Programm loest ihn auf.
+ORDNER=$(uv run python -c "from scanner.report import berichte_ordner; print(berichte_ordner())" 2>/dev/null | tail -1)
+[ -n "$ORDNER" ] || ORDNER=berichte
+BERICHT=$(ls -t "$ORDNER"/*.xlsx 2>/dev/null | grep -v '/~\$' | head -1)
 
 if [ "$ERFOLG" -eq 0 ] && [ -n "$BERICHT" ]; then
-  echo " Bericht: $PROJEKT/$BERICHT"
+  echo " Bericht: $BERICHT"
   echo " Wird jetzt geoeffnet."
   open "$BERICHT" 2>/dev/null || xdg-open "$BERICHT" 2>/dev/null || true
 elif [ "$ERFOLG" -eq 0 ]; then

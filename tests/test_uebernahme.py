@@ -348,3 +348,43 @@ def test_abgelehnter_fall_zeigt_den_grund_im_blatt_aussortiert(tmp_path: Path) -
         if zelle.value
     ]
     assert any("Von Hand abgelehnt: nur Formalie" in t for t in texte)
+
+
+# ------------------------------------------- Berichtsordner und neueste Mappe
+
+
+def test_neueste_mappe_nach_dateidatum_nicht_nach_aenderungszeit(tmp_path: Path) -> None:
+    """Wer im geteilten Ordner einen alten Bericht öffnet, macht ihn nicht zum neuesten."""
+    import os
+
+    alt = tmp_path / "2026-11-16.xlsx"
+    neu = tmp_path / "2026-12-05.xlsx"
+    fremd = tmp_path / "LC Transformation Radar.xlsx"
+    for datei in (alt, neu, fremd):
+        datei.write_bytes(b"")
+    os.utime(neu, (1_000_000, 1_000_000))
+    os.utime(alt, (2_000_000, 2_000_000))
+    os.utime(fremd, (3_000_000, 3_000_000))
+
+    assert uebernahme._juengster_bericht(tmp_path) == neu
+
+
+def test_umbenannte_kopie_zaehlt_mit_ihrem_datum(tmp_path: Path) -> None:
+    import os
+
+    original = tmp_path / "2026-11-16.xlsx"
+    kopie = tmp_path / "Radar_2026-11-16.xlsx"
+    for datei in (original, kopie):
+        datei.write_bytes(b"")
+    os.utime(original, (1_000_000, 1_000_000))
+    os.utime(kopie, (2_000_000, 2_000_000))
+
+    assert uebernahme._juengster_bericht(tmp_path) == kopie
+
+
+def test_ordner_ohne_bericht_ist_kein_fehler(tmp_path: Path) -> None:
+    (tmp_path / "LC Transformation Radar.xlsx").write_bytes(b"")
+    conn = connect(tmp_path / "scanner.db")
+    init_schema(conn)
+
+    assert uebernahme.aus_vorherigem_bericht(conn, berichte_dir=tmp_path).datei is None

@@ -153,6 +153,10 @@ uv run ruff check . && uv run ruff format --check . && uv run pyright && uv run 
    `Fund-Nr.` — die `findings.id`, **nicht** die `assessments.id` und **nicht** den Rang.
    Geschrieben wird nur, was sich geändert hat: `review_decisions` ist die Eichgrundlage aus
    ADR-0012, und eine mehrfach gezählte Entscheidung verfälscht sie.
+   Die Mappe liegt im Ordner `berichte_ordner` aus `config/lauf.yaml`, seit 05.12.2026 ein
+   per OneDrive synchronisierter SharePoint-Ordner (`report.berichte_ordner()`). „Neueste
+   Mappe" heißt: das Datum im Dateinamen, nicht die Änderungszeit — im geteilten Ordner kann
+   jeder einen alten Bericht anfassen. Tests schreiben nie dorthin (`tests/conftest.py`).
 7. **Berichte und Datenbank gehören nie ins Repo.** Sie enthalten Kunden- und Personendaten.
 8. **Eine Einstellung, die sich auf eine andere Einstellung bezieht, ist ein Fehler.** Am 10.08.2026
    kippte die Aufhänger-Schwelle lautlos ins Gegenteil, weil sie als Abstand zu einer Zahl definiert

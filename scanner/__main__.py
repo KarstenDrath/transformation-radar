@@ -695,6 +695,16 @@ def _einzelstufe(conn: sqlite3.Connection, run_id: int, stufe: str) -> int:
 
 
 def _gesamt_lauf(conn: sqlite3.Connection, run_id: int) -> int:
+    # Before anything that costs money: a run whose workbook has nowhere to go
+    # would pay for the assessment and then fail at the very last step.
+    try:
+        ordner = report.berichte_ordner()
+    except report.BerichtsordnerFehlt as fehler:
+        print(f"[scanner] Abbruch: {fehler}", file=sys.stderr)
+        _lauf_beenden(conn, run_id, status="failed", abbruchgrund=str(fehler))
+        return 1
+    print(f"[scanner] Berichtsordner: {ordner}")
+
     # Zuerst löschen, dann sammeln. Die Reihenfolge ist der Punkt: Eine
     # Aufbewahrungsfrist, die nur greift wenn der Lauf durchläuft, ist keine.
     # Bricht er in der Bewertung ab, sind die abgelaufenen Daten trotzdem weg.

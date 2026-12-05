@@ -132,7 +132,7 @@ uv run scanner report                         # Excel neu erzeugen
 > Entscheidung“, „Grund“, „Stand im Vertrieb“ und „Ihre Notiz“. Seit dem 25.08.2026 (ADR-0028) liest
 > jeder Lauf vor dem Schreiben die zuletzt erzeugte Mappe und übernimmt diese vier Spalten
 > in die Datenbank; der nächste Bericht zeigt sie wieder an. Drei Bedingungen: Die Datei ist
-> **gespeichert und geschlossen**, sie liegt im Ordner `berichte/`, und die Spalte
+> **gespeichert und geschlossen**, sie liegt im Berichtsordner (siehe unten, „Berichte auf SharePoint“), und die Spalte
 > **„Fund-Nr.“** bleibt unangetastet — über sie wird jede Zeile zugeordnet, nicht über den
 > Rang, der sich bei jedem Lauf ändert. Die Spalte „Behalten“ ist nur eine Anzeige und wird
 > nicht übernommen.
@@ -158,7 +158,7 @@ Bereits bewertete Meldungen werden nicht erneut bezahlt.
 
 ### Der übliche Ablauf
 
-1. `uv run scanner run` — der Durchlauf erzeugt die Excel unter `berichte/`.
+1. `uv run scanner run` — der Durchlauf erzeugt die Excel im Berichtsordner auf SharePoint.
    Die Ansprechpartner stehen schon drin: Seit dem 13.09.2026 wird für **jede
    Zeile** der Liste gesucht, nicht mehr nur für die obersten zehn.
 2. Die Datei öffnen und durchsehen.
@@ -207,9 +207,10 @@ Drei Dinge müssen dafür stimmen:
    zwischen Ihrer Zeile und der Datenbank. Sortieren und Filtern schadet nicht —
    die Nummer wandert mit ihrer Zeile. Löschen oder Überschreiben schon: Dann
    findet der nächste Lauf nicht mehr, wohin Ihre Eintragung gehörte.
-3. **Übernommen wird nur aus der zuletzt erzeugten Datei.** Wer in einem drei
-   Wochen alten Bericht nachträgt, während neuere daneben liegen, wird nicht
-   gelesen.
+3. **Übernommen wird nur aus dem neuesten Bericht**, erkannt am Datum im
+   Dateinamen. Wer in einem drei Wochen alten Bericht nachträgt, während neuere
+   daneben liegen, wird nicht gelesen. Den Dateinamen deshalb nicht ändern, oder
+   so, dass das Datum erhalten bleibt (etwa „Radar_2026-11-16.xlsx“).
 
 Am Anfang des Laufs steht in der Ausgabe eine Zeile wie
 `Übernahme aus 2026-08-25.xlsx: 3 Entscheidung(en), 1 Notiz(en) übernommen.`
@@ -220,6 +221,40 @@ gehört —, sagt die nächste Zeile, welche Excel-Zeile gemeint ist und warum s
 **Eine Ausnahme:** Die Spalte **„Behalten"** wird nicht übernommen, weil sie
 keine Eingabe ist. Sie zeigt nur an, dass Sie diese Zeile in „Ihre Entscheidung"
 auf „freigegeben" gesetzt haben — dort wird gesteuert, hier wird angezeigt.
+
+### Berichte auf SharePoint
+
+Seit dem 05.12.2026 schreibt das Radar die Arbeitsmappe nicht mehr nach
+`berichte/`, sondern in den SharePoint-Ordner
+**„LC Shaking the tree › 30 Organizational Coaching › 10 Transformation Radar“**.
+Dort liest der nächste Lauf auch Ihre Eintragungen wieder ein. Die Einstellung
+heißt `berichte_ordner` und steht in `config/lauf.yaml`.
+
+So funktioniert es: Der SharePoint-Ordner ist auf dem Rechner, auf dem das Radar
+läuft, mit OneDrive synchronisiert. Für das Programm ist er ein ganz normaler
+Ordner, und OneDrive gleicht ihn mit SharePoint ab. Sie können die Mappe in
+SharePoint im Browser öffnen oder in Excel. Die Auswahlmenüs funktionieren in
+beiden.
+
+Drei Dinge sollten Sie wissen:
+
+1. **Nach dem letzten Eintrag ein, zwei Minuten warten**, bevor der Lauf
+   startet. So lange braucht OneDrive, bis die Änderung auf dem Rechner des
+   Radars angekommen ist. Sonst liest der Lauf den Stand davor.
+2. **Andere Dateien dürfen im Ordner liegen.** Gelesen wird nur ein Bericht mit
+   Datum im Namen. Eine Datei wie „LC Transformation Radar.xlsx“ wird nicht
+   angefasst.
+3. **Fehlt der Ordner auf dem Rechner**, etwa weil OneDrive nicht angemeldet
+   ist, bricht der Lauf gleich am Anfang ab. Das kostet dann nichts. Die Meldung
+   nennt den Ordner. Wer ohne SharePoint arbeiten will, trägt bei
+   `berichte_ordner` nichts ein; dann gilt wieder `berichte/`.
+
+Die Mappen enthalten Namen von Ansprechpartnern. Wer den SharePoint-Ordner
+sehen darf, sieht auch diese Namen; der Kreis sollte deshalb auf die Menschen
+beschränkt bleiben, die damit arbeiten. Alte Mappen löscht das Radar bisher
+nicht, weder in `berichte/` noch auf SharePoint. Die Aufbewahrungsfristen gelten
+für die Datenbank. Wie lange Mappen liegen bleiben dürfen, ist eine offene Frage
+für `PRIVACY.md`.
 
 ### Wenn etwas schiefgeht
 

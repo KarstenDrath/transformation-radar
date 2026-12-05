@@ -19,7 +19,9 @@ macht Claude.**
 3. Claude prüft, was auf dem Rechner fehlt, installiert es, holt die Programmbausteine und
    erzeugt einen ersten Bericht. Es sagt bei jedem Schritt, was es tut und was zu sehen ist.
 
-**Nach etwa zehn Minuten liegt eine Excel-Datei unter `berichte\` — das ist Ihr Ergebnis.**
+**Nach etwa zehn Minuten liegt eine Excel-Datei im Berichtsordner — das ist Ihr Ergebnis.**
+Welcher Ordner das ist, steht in `config/lauf.yaml` unter `berichte_ordner`; ist dort nichts
+eingetragen, ist es `berichte\` im Projektordner.
 
 ---
 

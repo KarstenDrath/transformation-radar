@@ -118,7 +118,7 @@ uv run scanner --help
 
 **Kein Befehl. Die Arbeitsmappe liegt schon im Paket.**
 
-Nenne dem Menschen den vollständigen Pfad der Datei unter `berichte/` und bitte ihn, sie zu
+Nenne dem Menschen den vollständigen Pfad der Datei im Berichtsordner (`berichte_ordner` in `config/lauf.yaml`, leer = `berichte/`) und bitte ihn, sie zu
 öffnen. Sag dazu, was ihn erwartet: acht Blätter, das wichtigste heißt „Kandidaten", oben
 stehen die Firmen mit der höchsten Priorität, rechts die Spalten für seine Eintragungen.
 
@@ -130,7 +130,7 @@ Schlüssel-Fehlermeldung ab, bevor überhaupt etwas zu sehen ist.
 **An dieser Stelle ist bewiesen, dass die Daten vollständig angekommen sind.** Sag das
 ausdrücklich.
 
-> **Es liegt keine Arbeitsmappe unter `berichte/`:** Dann ist beim Kopieren etwas übersehen
+> **Es liegt keine Arbeitsmappe im Berichtsordner:** Dann ist beim Kopieren etwas übersehen
 > worden. Prüfe die Größe von `data/scanner.db` — unter einem Megabyte ist auch die Datenbank
 > leer, und dann fehlt der halbe Ordner.
 
