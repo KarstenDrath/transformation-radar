@@ -24,7 +24,8 @@ from pathlib import Path
 # 10 adds `report_notizen` (ADR-0028). A whole new table needs no migration
 # function: the CREATE ... IF NOT EXISTS in SCHEMA above creates it on an
 # existing database too, and the version bump below records that it happened.
-SCHEMA_VERSION = 12
+# 13 adds `review_gruende` (ADR-0036) the same way.
+SCHEMA_VERSION = 13
 
 # Never hard-code an absolute path (HDS rule). The database lives beside the
 # package, in data/, which .gitignore excludes.
@@ -269,6 +270,23 @@ CREATE TABLE IF NOT EXISTS report_notizen (
 );
 CREATE INDEX IF NOT EXISTS idx_report_notizen_finding
     ON report_notizen(finding_id, id DESC);
+
+-- The reason behind a decision, as a key from config/ablehnungsgruende.yaml
+-- (ADR-0036). Its own table rather than a column on review_decisions: a reason
+-- picked or corrected after the decision would otherwise have to be recorded as a
+-- second decision, and that double-counts the calibration data (ADR-0012).
+-- Keyed on the finding and append-only for the same reasons as report_notizen;
+-- an empty `grund` means "cleared".
+CREATE TABLE IF NOT EXISTS review_gruende (
+    id                  INTEGER PRIMARY KEY,
+    finding_id          INTEGER NOT NULL REFERENCES findings(id),
+    grund               TEXT NOT NULL,
+    erfasst_von         TEXT NOT NULL,
+    erfasst_am          TEXT NOT NULL,
+    run_id              INTEGER REFERENCES runs(id)
+);
+CREATE INDEX IF NOT EXISTS idx_review_gruende_finding
+    ON review_gruende(finding_id, id DESC);
 
 -- Generated wording is cached separately from the judgement. Re-exporting a
 -- report must not spend money again, and changing the wording prompt must not

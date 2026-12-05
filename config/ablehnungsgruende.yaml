@@ -1,0 +1,34 @@
+# Auswahlliste für die Spalte „Grund“ im Blatt „Kandidaten“ (ADR-0036).
+#
+# Woher die Liste kommt: abgeleitet aus den 68 Notizen, mit denen Fälle bis zum
+# 05.12.2026 abgelehnt wurden. In Klammern, wie oft der Grund dort sinngemäß
+# vorkam. „bereits Kunde“ kam nicht vor, fehlt dem Radar aber als Wissen ganz.
+#
+# Regeln für Änderungen:
+# - `schluessel` wird in der Datenbank gespeichert und darf sich nie ändern.
+#   Einen Grund umbenennen heißt `text` ändern, nicht den Schlüssel.
+# - Einen Grund streichen heißt ihn auf `aktiv: false` setzen. Er verschwindet
+#   dann aus dem Auswahlmenü, bereits gespeicherte Einträge bleiben lesbar.
+# - Alle Texte zusammen dürfen 250 Zeichen nicht überschreiten. Das ist die
+#   Grenze, die Excel einem Auswahlmenü setzt.
+gruende:
+  - schluessel: zu_klein
+    text: zu klein # (25)
+  - schluessel: formalie
+    text: nur Formalie # Umfirmierung, Registereintrag (13)
+  - schluessel: insolvenz
+    text: Insolvenz # (7)
+  - schluessel: personalwechsel
+    text: nur Personalwechsel # Einzelperson geht oder kommt, kein Umbau (3)
+  - schluessel: kein_anlass
+    text: kein echter Anlass # Produkt, Partnerschaft, rein kostengetrieben (10)
+  - schluessel: vorbei
+    text: schon vorbei # Wechsel oder Umbau liegt Jahre zurück (4)
+  - schluessel: finanzvorgang
+    text: Verkauf oder Finanzvorgang # Spartenverkauf, Joint Venture (3)
+  - schluessel: zielgruppe
+    text: Zielgruppe ausgeschlossen # Ausland, Bank, Finanzinvestor (2)
+  - schluessel: bereits_kunde
+    text: bereits Kunde
+  - schluessel: sonstiges
+    text: Sonstiges # (1)

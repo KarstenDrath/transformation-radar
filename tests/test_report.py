@@ -193,7 +193,8 @@ def test_report_is_formula_free_and_reexport_uses_cached_text(tmp_path: Path) ->
     # Zwei seit ADR-0030: „Behalten“ ist eine Anzeige, kein Eingabefeld, und hat
     # deshalb kein Auswahlmenü mehr. Übrig bleiben genau die Spalten, in die der
     # Leser selbst schreibt.
-    assert len(kandidaten.data_validations.dataValidation) == 2
+    # Entscheidung, Grund (ADR-0036), Stand im Vertrieb.
+    assert len(kandidaten.data_validations.dataValidation) == 3
     quell_zelle = kandidaten.cell(row=3, column=headers.index("Zum Artikel") + 1)
     assert quell_zelle.value == "Artikel öffnen"
     assert quell_zelle.hyperlink is not None

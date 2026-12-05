@@ -59,7 +59,9 @@ ERKLAERUNG = {
     "source_attempts": "Jeder Abrufversuch je Quelle — auch die gescheiterten.",
     "stage_attempts": "Jeder Stufendurchlauf mit Ergebnis.",
     "evals": "Messungen gegen Handurteile. Noch leer.",
-    "review_decisions": "Freigaben und Ablehnungen aus der Durchsicht. Noch leer.",
+    "review_decisions": "Freigaben und Ablehnungen aus der Durchsicht.",
+    "review_gruende": "Der Grund zu einer Entscheidung, als Schlüssel aus "
+    "config/ablehnungsgruende.yaml (ADR-0036).",
     "sales_outcomes": "Rückmeldungen aus dem Vertrieb. Noch leer — hier entsteht später "
     "die Eichung der Rangfolge.",
 }

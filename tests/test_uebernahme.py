@@ -261,3 +261,90 @@ def test_ohne_vorherigen_bericht_passiert_nichts(tmp_path: Path) -> None:
     assert ergebnis.datei is None
     assert ergebnis.zeilen == 0
     assert "kein früherer Bericht" in ergebnis.als_satz()
+
+
+# ------------------------------------------------- Grund-Kategorie (ADR-0036)
+
+
+def test_grund_wird_uebernommen_und_steht_wieder_in_der_mappe(tmp_path: Path) -> None:
+    conn = connect(tmp_path / "scanner.db")
+    init_schema(conn)
+    run_id = _seed(conn)
+    berichte = tmp_path / "berichte"
+
+    erster = report.run(conn, run_id, berichte_dir=berichte, claude_adapter=FakeAdapter())
+    # Freigegeben, damit die Zeile in der Liste bleibt und der Grund sichtbar ist.
+    _eintragen(
+        erster, "Firma 1 GmbH", {"Ihre Entscheidung": "freigegeben", "Grund": "bereits Kunde"}
+    )
+    zweiter = report.run(conn, run_id, berichte_dir=berichte, claude_adapter=FakeAdapter())
+
+    assert _zeilen_nach_firma(zweiter)["Firma 1 GmbH"]["Grund"] == "bereits Kunde"
+    # Gespeichert wird der Schlüssel, nicht der Anzeigetext.
+    assert [r[0] for r in conn.execute("SELECT grund FROM review_gruende")] == ["bereits_kunde"]
+
+
+def test_nachgetragener_grund_zaehlt_die_entscheidung_nicht_doppelt(tmp_path: Path) -> None:
+    """Der Kern von ADR-0036: Grund und Entscheidung liegen getrennt."""
+    conn = connect(tmp_path / "scanner.db")
+    init_schema(conn)
+    run_id = _seed(conn)
+    berichte = tmp_path / "berichte"
+
+    erster = report.run(conn, run_id, berichte_dir=berichte, claude_adapter=FakeAdapter())
+    _eintragen(erster, "Firma 1 GmbH", {"Ihre Entscheidung": "freigegeben"})
+    zweiter = report.run(conn, run_id, berichte_dir=berichte, claude_adapter=FakeAdapter())
+    _eintragen(zweiter, "Firma 1 GmbH", {"Grund": "Sonstiges"})
+    report.run(conn, run_id, berichte_dir=berichte, claude_adapter=FakeAdapter())
+    report.run(conn, run_id, berichte_dir=berichte, claude_adapter=FakeAdapter())
+
+    assert conn.execute("SELECT COUNT(*) FROM review_decisions").fetchone()[0] == 1
+    assert conn.execute("SELECT COUNT(*) FROM review_gruende").fetchone()[0] == 1
+
+
+def test_grund_ausserhalb_der_liste_wird_gemeldet(tmp_path: Path) -> None:
+    conn = connect(tmp_path / "scanner.db")
+    init_schema(conn)
+    run_id = _seed(conn)
+    berichte = tmp_path / "berichte"
+
+    erster = report.run(conn, run_id, berichte_dir=berichte, claude_adapter=FakeAdapter())
+    _eintragen(erster, "Firma 1 GmbH", {"Grund": "Bauchgefühl"})
+
+    ergebnis = uebernahme.aus_vorherigem_bericht(conn, run_id, berichte_dir=berichte)
+
+    assert ergebnis.gruende == 0
+    assert conn.execute("SELECT COUNT(*) FROM review_gruende").fetchone()[0] == 0
+    assert any("Bauchgefühl" in h and "Ihre Notiz" in h for h in ergebnis.hinweise)
+
+
+def test_von_hand_getippter_grund_wird_erkannt(tmp_path: Path) -> None:
+    conn = connect(tmp_path / "scanner.db")
+    init_schema(conn)
+    run_id = _seed(conn)
+    berichte = tmp_path / "berichte"
+
+    erster = report.run(conn, run_id, berichte_dir=berichte, claude_adapter=FakeAdapter())
+    _eintragen(erster, "Firma 1 GmbH", {"Grund": "  Zu Klein "})
+    uebernahme.aus_vorherigem_bericht(conn, run_id, berichte_dir=berichte)
+
+    assert [r[0] for r in conn.execute("SELECT grund FROM review_gruende")] == ["zu_klein"]
+
+
+def test_abgelehnter_fall_zeigt_den_grund_im_blatt_aussortiert(tmp_path: Path) -> None:
+    conn = connect(tmp_path / "scanner.db")
+    init_schema(conn)
+    run_id = _seed(conn)
+    berichte = tmp_path / "berichte"
+
+    erster = report.run(conn, run_id, berichte_dir=berichte, claude_adapter=FakeAdapter())
+    _eintragen(erster, "Firma 1 GmbH", {"Ihre Entscheidung": "abgelehnt", "Grund": "nur Formalie"})
+    zweiter = report.run(conn, run_id, berichte_dir=berichte, claude_adapter=FakeAdapter())
+
+    texte = [
+        str(zelle.value)
+        for reihe in load_workbook(zweiter)["Aussortiert"].iter_rows()
+        for zelle in reihe
+        if zelle.value
+    ]
+    assert any("Von Hand abgelehnt: nur Formalie" in t for t in texte)

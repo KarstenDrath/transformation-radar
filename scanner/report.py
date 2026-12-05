@@ -57,7 +57,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.properties import PageSetupProperties
 from openpyxl.worksheet.worksheet import Worksheet
 
-from scanner import classify, enrich, excel, groesse, kennzahlen, loeschen
+from scanner import classify, enrich, excel, groesse, gruende, kennzahlen, loeschen
 from scanner.anhaeufung import STATUS_NEU, effektiver_zustand, firma_gemeldet
 from scanner.claude import (
     BudgetUeberschritten,
@@ -539,7 +539,11 @@ SELECT a.id, a.finding_id, a.ergebnis, a.kategorie, a.konfidenz, a.begruendung,
        -- second are otherwise ordered arbitrarily, and the arbitrary one wins.
        (SELECT rn.notiz FROM report_notizen rn
         WHERE rn.finding_id = a.finding_id
-        ORDER BY rn.id DESC LIMIT 1) AS notiz
+        ORDER BY rn.id DESC LIMIT 1) AS notiz,
+       -- The reason behind the decision, as a stored key (ADR-0036).
+       (SELECT rg.grund FROM review_gruende rg
+        WHERE rg.finding_id = a.finding_id
+        ORDER BY rg.id DESC LIMIT 1) AS grund
 FROM assessments a
 JOIN (
     SELECT f.id AS finding_id,
@@ -684,6 +688,10 @@ class KandidatZeile:
     reviewstatus: str = ""
     vertriebsstatus: str = ""
     notiz: str = ""
+    # Der Grund als lesbarer Text aus config/ablehnungsgruende.yaml (ADR-0036),
+    # nicht als gespeicherter Schlüssel — die Übernahme liest genau diesen Text
+    # aus der Mappe zurück.
+    grund: str = ""
     # Ergänzt am 12.08.2026 für die Vertriebsansicht: Platz statt Rechenwert,
     # Datum statt Frische-Prozent, Zahl der tatsaechlich belegten Kriterien.
     rang: int = 0
@@ -742,6 +750,7 @@ class KandidatZeile:
             self.neu,
             self.sensibel,
             self.reviewstatus or "offen",
+            self.grund,
             self.vertriebsstatus,
             self.notiz,
             f"{_in_worten(self.passung, _ZIELGRUPPE_STUFEN)} ({belegte} von 6 belegt)",
@@ -2743,6 +2752,7 @@ def run(
     scoring_cfg = lade_yaml("scoring.yaml", config_dir)
     modelle_cfg = lade_yaml("modelle.yaml", config_dir)
     lauf_cfg = lade_yaml("lauf.yaml", config_dir)
+    grund_liste = gruende.lade_gruende(config_dir)
     adapter = claude_adapter or ClaudeAdapter(conn, run_id, config_dir=config_dir)
     vorlage = Template(AUFHAENGER_PROMPT_PATH.read_text(encoding="utf-8"))
     aufhaenger_pruefsumme = _prompt_pruefsumme(AUFHAENGER_PROMPT_PATH)
@@ -2769,7 +2779,13 @@ def run(
     for zeile in conn.execute(_LETZTE_BEWERTUNG_SQL).fetchall():
         firma = zeile["firma_name"] or zeile["assessment_firma_name"] or "Unbekannt"
         review_entscheidung = zeile["review_entscheidung"]
-        review_begruendung = zeile["review_begruendung"] or "ohne Begründung"
+        # The chosen reason (ADR-0036) says more than the stored justification,
+        # which for every decision taken in the workbook is the same placeholder.
+        review_begruendung = (
+            gruende.als_text(zeile["grund"] or "", grund_liste)
+            or zeile["review_begruendung"]
+            or "ohne Begründung"
+        )
 
         # Collected for EVERY judged finding, not only for target signals.
         # Inside the zielsignal branch this reported "noch keine Bewertung mit
@@ -2893,6 +2909,7 @@ def run(
                     reviewstatus=review_entscheidung or "",
                     vertriebsstatus=zeile["vertriebsstatus"] or "",
                     notiz=zeile["notiz"] or "",
+                    grund=gruende.als_text(zeile["grund"] or "", grund_liste),
                     finding_id=int(zeile["finding_id"]),
                     company_id=(
                         int(zeile["company_id"]) if zeile["company_id"] is not None else None
@@ -3350,6 +3367,7 @@ def run(
         ws_kandidaten,
         [kandidat.als_zeile() for kandidat in kandidaten],
         teilergebnis=teilergebnis,
+        gruende=gruende.auswahl(grund_liste),
     )
 
     ws_ausgeschlossen = wb.create_sheet(BLATT_AUSSORTIERT)

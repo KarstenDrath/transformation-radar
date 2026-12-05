@@ -129,8 +129,8 @@ uv run scanner report                         # Excel neu erzeugen
 ```
 
 > **Ihre Entscheidungen tragen Sie direkt in die Excel ein** — in die Spalten „Ihre
-> Entscheidung“, „Stand im Vertrieb“ und „Ihre Notiz“. Seit dem 25.08.2026 (ADR-0028) liest
-> jeder Lauf vor dem Schreiben die zuletzt erzeugte Mappe und übernimmt diese drei Spalten
+> Entscheidung“, „Grund“, „Stand im Vertrieb“ und „Ihre Notiz“. Seit dem 25.08.2026 (ADR-0028) liest
+> jeder Lauf vor dem Schreiben die zuletzt erzeugte Mappe und übernimmt diese vier Spalten
 > in die Datenbank; der nächste Bericht zeigt sie wieder an. Drei Bedingungen: Die Datei ist
 > **gespeichert und geschlossen**, sie liegt im Ordner `berichte/`, und die Spalte
 > **„Fund-Nr.“** bleibt unangetastet — über sie wird jede Zeile zugeordnet, nicht über den
@@ -166,6 +166,10 @@ Bereits bewertete Meldungen werden nicht erneut bezahlt.
    Entscheidung"** **„freigegeben"** auswählen. Diese Zeilen bleiben dann in
    jeder weiteren Liste stehen, auch wenn zur selben Firma eine neuere Meldung
    dazukommt. Sie erkennen sie an der Spalte **„Behalten"**.
+   Bei **„abgelehnt"** und **„zurückgestellt"** in der Spalte **„Grund"** einen
+   Grund aus dem Menü wählen, und zwar gleich mit: Eine abgelehnte Zeile steht
+   in der nächsten Liste nicht mehr, sondern im Blatt „Aussortiert“, zusammen mit
+   ihrem Grund.
 4. Datei **speichern und schließen**. Das ist wichtig — solange Excel sie
    geöffnet hält, kann der nächste Lauf Ihre Eintragungen nicht lesen.
 
@@ -177,10 +181,19 @@ in der Meldung noch auf der Website. Hier müssen Sie selbst schauen.
 
 ### Ihre Eintragungen bleiben erhalten
 
-Drei Spalten der Arbeitsmappe gehören Ihnen: **„Ihre Entscheidung"**, **„Stand
-im Vertrieb"** und **„Ihre Notiz"**. Was Sie dort hineinschreiben, steht im
-Bericht der nächsten Woche wieder da — in der Zeile derselben Firma, auch wenn
-diese inzwischen an einer ganz anderen Stelle der Liste steht.
+Vier Spalten der Arbeitsmappe gehören Ihnen: **„Ihre Entscheidung"**,
+**„Grund"**, **„Stand im Vertrieb"** und **„Ihre Notiz"**. Was Sie dort
+hineinschreiben, steht im Bericht der nächsten Woche wieder da — in der Zeile
+derselben Firma, auch wenn diese inzwischen an einer ganz anderen Stelle der
+Liste steht.
+
+**Warum es „Grund“ neben „Ihre Notiz“ gibt** (seit 05.12.2026, ADR-0036): In der
+Notiz heißt derselbe Grund jedes Mal etwas anders, etwa „Umfirmierung“, „nur
+Registereintrag“ oder „Registereintrag“. Das kann man nicht zählen. Ein Grund aus dem Menü lässt
+sich zählen. Häuft sich einer, kann das Radar solche Fälle künftig selbst
+aussortieren. Was nicht ins Menü passt: „Sonstiges“ wählen und in Worten in die
+Notiz schreiben. Die Liste der Gründe steht in `config/ablehnungsgruende.yaml`
+und lässt sich dort ändern.
 
 Das passiert von selbst. Jeder Lauf liest zuerst die zuletzt erzeugte Mappe und
 übernimmt Ihre Eintragungen, bevor er die neue schreibt. Es kostet nichts und

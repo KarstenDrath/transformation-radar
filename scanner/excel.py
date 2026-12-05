@@ -271,6 +271,16 @@ KANDIDATEN_SPALTEN: tuple[Spalte, ...] = (
         "Regel ausgeschlossen hat — Abschnitt 8.1 sieht dieses Ventil ausdrücklich vor.,",
     ),
     Spalte(
+        "Grund",
+        22,
+        "entscheidung",
+        "Ihre Spalte, vor allem bei „abgelehnt“ und „zurückgestellt“. Auswahlmenü mit "
+        "festen Gründen, etwa „zu klein“, „nur Formalie“ oder „bereits Kunde“. Erst feste "
+        "Gründe lassen sich zählen: Wenn derselbe Grund immer wieder vorkommt, kann das "
+        "Radar solche Fälle künftig selbst aussortieren. Was nicht in die Liste passt, "
+        "gehört als „Sonstiges“ hierher und in Worten in „Ihre Notiz“.",
+    ),
+    Spalte(
         "Stand im Vertrieb",
         19,
         "vertrieb",
@@ -763,7 +773,11 @@ def schreibe_uebersicht(
 
 
 def schreibe_kandidaten(
-    ws: Worksheet, zeilen: list[tuple[Any, ...]], *, teilergebnis: bool
+    ws: Worksheet,
+    zeilen: list[tuple[Any, ...]],
+    *,
+    teilergebnis: bool,
+    gruende: list[str] | None = None,
 ) -> None:
     """The working sheet. Filterable, frozen, colour-scaled, with drop-downs.
 
@@ -789,7 +803,7 @@ def schreibe_kandidaten(
     _titelzeile(
         ws,
         "Sortiert nach Priorität — oben steht, was am ehesten lohnt. Jede Spalte lässt sich "
-        "über den Pfeil im Spaltenkopf filtern. Die Spalten „Ihre Entscheidung“ und „Ihre "
+        "über den Pfeil im Spaltenkopf filtern. Die Spalten „Ihre Entscheidung“, „Grund“ und „Ihre "
         "Notiz“ sind für Sie da.",
         spalten=spaltenzahl,
         zeile=hinweiszeile,
@@ -824,7 +838,7 @@ def schreibe_kandidaten(
 
     if letzte >= erste:
         _bedingte_formate(ws, erste, letzte)
-        _auswahlmenues(ws, erste, letzte)
+        _auswahlmenues(ws, erste, letzte, gruende or [])
 
 
 def _formatiere_datenzeilen(ws: Worksheet, erste: int, letzte: int) -> None:
@@ -896,17 +910,22 @@ def _bedingte_formate(ws: Worksheet, erste: int, letzte: int) -> None:
             zelle.font = Font(name=SCHRIFT, size=10, bold=True, color="990000")
 
 
-def _auswahlmenues(ws: Worksheet, erste: int, letzte: int) -> None:
+def _auswahlmenues(ws: Worksheet, erste: int, letzte: int, gruende: list[str]) -> None:
     """Drop-downs on the columns a human owns.
 
     `showErrorMessage=False` on purpose: a hard block would stop someone from
     pasting a whole column of decisions, and the CLI (`scanner entscheiden`)
     remains the authoritative path anyway. The list is guidance, not a lock.
+    The reasons come from config (ADR-0036) and are handed in by the caller,
+    so this module stays free of configuration reads.
     """
-    for kopf, werte in (
+    menues: list[tuple[str, list[str]]] = [
         ("Ihre Entscheidung", ENTSCHEIDUNGEN),
         ("Stand im Vertrieb", VERTRIEBSSTAENDE),
-    ):
+    ]
+    if gruende:
+        menues.append(("Grund", gruende))
+    for kopf, werte in menues:
         pruefung = DataValidation(
             type="list",
             formula1='"' + ",".join(w for w in werte if w) + '"',

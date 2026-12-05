@@ -1,8 +1,8 @@
 """Carry the reader's own entries from the previous workbook into the database.
 
 The report is rebuilt from scratch on every run, so anything typed into the
-three columns that belong to the reader -- "Ihre Entscheidung", "Stand im
-Vertrieb", "Ihre Notiz" -- used to live in that one file and nowhere else. This
+columns that belong to the reader -- "Ihre Entscheidung", "Grund" (ADR-0036),
+"Stand im Vertrieb", "Ihre Notiz" -- used to live in that one file and nowhere else. This
 module reads the last workbook before the next one is written, so the entries
 reappear in the new report against the same case (ADR-0028).
 
@@ -33,6 +33,7 @@ from typing import Any
 
 from openpyxl import load_workbook
 
+from scanner import gruende
 from scanner.claude import lade_yaml
 from scanner.entscheiden import (
     ALLOWED_DECISIONS,
@@ -45,6 +46,7 @@ from scanner.entscheiden import (
 # The column carrying the database key, and the three the reader owns.
 SPALTE_SCHLUESSEL = "Fund-Nr."
 SPALTE_ENTSCHEIDUNG = "Ihre Entscheidung"
+SPALTE_GRUND = "Grund"
 SPALTE_VERTRIEB = "Stand im Vertrieb"
 SPALTE_NOTIZ = "Ihre Notiz"
 
@@ -103,13 +105,14 @@ class Uebernahme:
     entscheidungen: int = 0
     vertriebsstaende: int = 0
     notizen: int = 0
+    gruende: int = 0
     hinweise: tuple[str, ...] = field(default_factory=tuple)
 
     def als_satz(self) -> str:
         """One line for the run output, in the operator's language."""
         if self.datei is None:
             return "Übernahme: kein früherer Bericht gefunden — nichts zu übernehmen."
-        geaendert = self.entscheidungen + self.vertriebsstaende + self.notizen
+        geaendert = self.entscheidungen + self.gruende + self.vertriebsstaende + self.notizen
         if geaendert == 0:
             # "Keine neuen Eintragungen" and "die Datei war nicht auswertbar" are
             # two different statements, and the second must not be printed as the
@@ -120,6 +123,8 @@ class Uebernahme:
         teile = []
         if self.entscheidungen:
             teile.append(f"{self.entscheidungen} Entscheidung(en)")
+        if self.gruende:
+            teile.append(f"{self.gruende} Grund/Gründe")
         if self.vertriebsstaende:
             teile.append(f"{self.vertriebsstaende} Vertriebsstand/-stände")
         if self.notizen:
@@ -290,9 +295,11 @@ def aus_vorherigem_bericht(
 
         lauf_cfg = lade_yaml("lauf.yaml", config_dir)
         erfasst_von = str(lauf_cfg.get("entschieden_von", "excel"))
+        grund_liste = gruende.lade_gruende(config_dir)
 
         gelesen = 0
         entscheidungen = 0
+        grund_anzahl = 0
         vertriebsstaende = 0
         notizen = 0
 
@@ -317,6 +324,18 @@ def aus_vorherigem_bericht(
                     wert=_text(ws.cell(zeile, spalten[SPALTE_ENTSCHEIDUNG])),
                     zeile=zeile,
                     erfasst_von=erfasst_von,
+                    hinweise=hinweise,
+                )
+
+            if SPALTE_GRUND in spalten:
+                grund_anzahl += _uebernimm_grund(
+                    conn,
+                    finding_id=finding_id,
+                    wert=_text(ws.cell(zeile, spalten[SPALTE_GRUND])),
+                    zeile=zeile,
+                    erfasst_von=erfasst_von,
+                    run_id=run_id,
+                    grund_liste=grund_liste,
                     hinweise=hinweise,
                 )
 
@@ -346,6 +365,7 @@ def aus_vorherigem_bericht(
         entscheidungen=entscheidungen,
         vertriebsstaende=vertriebsstaende,
         notizen=notizen,
+        gruende=grund_anzahl,
         hinweise=tuple(hinweise),
     )
 
@@ -387,6 +407,40 @@ def _uebernimm_entscheidung(
     except KaufmannsFehler as fehler:
         hinweise.append(f"Zeile {zeile}: {fehler}")
         return 0
+    return 1
+
+
+def _uebernimm_grund(
+    conn: sqlite3.Connection,
+    *,
+    finding_id: int,
+    wert: str,
+    zeile: int,
+    erfasst_von: str,
+    run_id: int | None,
+    grund_liste: tuple[gruende.Grund, ...],
+    hinweise: list[str],
+) -> int:
+    """One reason cell. Returns 1 if it was written, 0 otherwise.
+
+    An emptied cell is written as a cleared reason, like an emptied note: a
+    reason picked by mistake has to be removable, and unlike a decision it
+    feeds no calibration count that a retraction would falsify.
+    """
+    if wert:
+        schluessel = gruende.als_schluessel(wert, grund_liste)
+        if schluessel is None:
+            hinweise.append(
+                f"Zeile {zeile}: '{wert}' steht nicht in der Liste der Gründe und wurde "
+                f"übergangen. Erlaubt sind: {', '.join(gruende.auswahl(grund_liste))}. "
+                "Freie Worte gehören in „Ihre Notiz“."
+            )
+            return 0
+    else:
+        schluessel = ""
+    if schluessel == gruende.aktueller_grund(conn, finding_id):
+        return 0
+    gruende.grund_speichern(conn, finding_id, schluessel, erfasst_von, run_id=run_id)
     return 1
 
 
