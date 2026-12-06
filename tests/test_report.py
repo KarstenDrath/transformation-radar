@@ -1393,3 +1393,39 @@ def test_eine_zeile_je_firma_und_kein_szenario_bei_sonstigem_anlass(tmp_path: Pa
         "Transformation gescheitert / Krise",
         "kein Szenario erkennbar",
     }
+
+
+def _ohne_gegenstand(conn: Any, firma_name: str, run_id: int) -> None:
+    """Mark the finding behind firma_name as "no single company" (identify verdict)."""
+    (finding_id,) = conn.execute(
+        "SELECT finding_id FROM assessments WHERE firma_name = ? AND stufe = 'classify'",
+        (firma_name,),
+    ).fetchone()
+    conn.execute("UPDATE findings SET company_id = NULL WHERE id = ?", (finding_id,))
+    conn.execute(
+        """INSERT INTO finding_companies
+           (finding_id, company_id, firmenname, quelle, ist_gegenstand, konfidenz,
+            begruendung, prompt_version, erkannt_am, run_id)
+           VALUES (?, NULL, NULL, 'ki', 0, 'hoch', 'Branchenmeldung', 'identify@test',
+                   '2026-12-05T00:00:00+00:00', ?)""",
+        (finding_id, run_id),
+    )
+
+
+def test_meldung_ohne_einzelne_firma_steht_unter_aussortiert(tmp_path: Path) -> None:
+    """ADR-0038: an explicit "no subject company" verdict leaves the list."""
+    conn = connect(tmp_path / "scanner.db")
+    init_schema(conn)
+    run_id = _seed(conn)
+    _ohne_gegenstand(conn, "Firma 8 GmbH", run_id)
+    # Freigegeben bleibt auch ohne einzelne Firma (ADR-0031).
+    _ohne_gegenstand(conn, "Firma 9 GmbH", run_id)
+    _entscheide(conn, "Firma 9 GmbH", "freigegeben")
+    conn.commit()
+
+    pfad = report.run(conn, run_id, berichte_dir=tmp_path / "b", claude_adapter=FakeAdapter())
+    zeilen, aussortiert = _liste_und_aussortiert(pfad)
+    firmen = [z["Unternehmen"] for z in zeilen]
+    assert "Firma 8 GmbH" not in firmen
+    assert "keine einzelne Firma (ADR-0038)" in aussortiert
+    assert "Firma 9 GmbH" in firmen

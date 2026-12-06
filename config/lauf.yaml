@@ -58,6 +58,13 @@ max_pause_turn_fortsetzungen: 2
 # 4xx-Requestfehler werden nicht blind wiederholt.
 anbieter_max_retries: 2
 
+# Längste Wartezeit auf eine einzelne Antwort, in Sekunden. Danach gilt der
+# Aufruf als gescheitert und wird wie ein Verbindungsfehler wiederholt.
+# Gemessen an 998 Aufrufen bis zum 05.12.2026: Bewertung im Mittel 24 s,
+# längste 157 s. Ohne eigene Grenze wartet das SDK mindestens zehn Minuten
+# und bei großem max_tokens länger.
+anbieter_timeout_sekunden: 300
+
 # Meldet Anthropic eine konkrete unzugängliche Domain, darf derselbe Auftrag
 # genau einmal ohne diese Domain neu gesendet werden. Kein allgemeiner Retry.
 max_korrigierte_domain_retries: 1
@@ -240,6 +247,19 @@ bericht:
   # und dieser eine Fall bleibt als freigegebener ohnehin (ADR-0031).
   anlass_ohne_szenario:
     - sonstiges
+
+  # ADR-0038: Meldungen, bei denen die Firmenerkennung ausdrücklich kein
+  # einzelnes Unternehmen als Gegenstand gefunden hat — Branchenüberblicke,
+  # Flächentarife. Sie stehen im Blatt „Aussortiert“. Gemessen bis zum
+  # 06.12.2026: 8 solcher Fälle entschieden, alle 8 abgelehnt. Fiel die
+  # Firmenerkennung nur aus, bleibt die Zeile in der Liste.
+  ohne_gegenstand_aussortieren: true
+
+  # Kennzahlen mit „Stand <Jahr>“ (aus Wikidata), die älter sind als so viele
+  # Jahre, bekommen in der Mappe den Zusatz „veraltet, bitte prüfen“. Anlass:
+  # Mappe vom 05.12.2026 mit Messe Frankfurt „1.700, Stand 2011“ und Brose
+  # „26.000, Stand 2018“. 0 schaltet die Markierung ab.
+  kennzahl_veraltet_nach_jahren: 3
 
   # ADR-0037: Wörter, die beim Abgleich zweier Firmennamen nicht zählen —
   # zusätzlich zu den Rechtsformen. Ohne sie standen „Dr. Beckmann Group“ und

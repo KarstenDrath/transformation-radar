@@ -8,6 +8,7 @@ shared run id for every stage of ``scanner run``.
 from __future__ import annotations
 
 import argparse
+import os
 import sqlite3
 import sys
 from datetime import UTC, datetime
@@ -26,7 +27,7 @@ from scanner import (
     rules,
     triage,
 )
-from scanner.ausgabe import erzwinge_utf8_ausgabe
+from scanner.ausgabe import erzwinge_utf8_ausgabe, protokoll_mitschreiben
 from scanner.claude import (
     BudgetUeberschritten,
     ClaudeAufrufFehler,
@@ -1057,6 +1058,7 @@ def main(argv: list[str] | None = None) -> int:
     # Before argparse: `--help` prints umlauts too, and on Windows a piped
     # stream would otherwise use the ANSI code page. See scanner/ausgabe.py.
     erzwinge_utf8_ausgabe()
+    protokoll_mitschreiben(os.environ.get("SCANNER_PROTOKOLL"))
     args = _parser().parse_args(argv)
     conn = connect(args.db)
     init_schema(conn)
@@ -1149,6 +1151,19 @@ def main(argv: list[str] | None = None) -> int:
                WHERE id = ?""",
             (run_id,),
         )
+        # An attempt still marked running belongs to the process that died or
+        # hung; nothing will ever finish it. Close it, so the record shows an
+        # interruption instead of work that seems to be in progress.
+        jetzt = datetime.now(UTC).isoformat(timespec="seconds")
+        for tabelle in ("stage_attempts", "item_attempts"):
+            conn.execute(
+                f"""UPDATE {tabelle}
+                    SET status = 'retryable_error', fehlerklasse = 'unterbrochen',
+                        fehlermeldung = 'Prozess vor Abschluss beendet; Lauf fortgesetzt.',
+                        beendet_am = ?
+                    WHERE run_id = ? AND status = 'running'""",
+                (jetzt, run_id),
+            )
         conn.commit()
     else:
         run_id = _neuen_lauf_anlegen(conn, args.befehl)

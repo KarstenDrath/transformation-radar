@@ -1017,9 +1017,14 @@ domains:
       ja (2857 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
       am 10.08.2026 ohne Nutzungsvorbehalt geprüft.
 
+  # PAUSIERT AM 06.12.2026. Seit dem Lauf vom 05.12.2026 leitet die ganze
+  # Domain, auch die WordPress-Schnittstelle, dauerhaft (HTTP 301) auf
+  # tageblatt.de/verlag/business-people weiter; die Schnittstelle gibt es
+  # nicht mehr. Bis dahin lief die Quelle fehlerfrei. tageblatt.de ist eine
+  # neue Quelle und wird nur über den Ablauf quelle-pruefen aufgenommen.
   - id: business-people-magazin.de
     domain: business-people-magazin.de
-    aktiv: true
+    aktiv: false
     modus: wordpress
     saeule: presse
     zugang_geprueft_am: 2026-08-10
@@ -1031,6 +1036,31 @@ domains:
       Gemessen am 09.08.2026: 0.7 neue Beiträge je Woche, Textumfang
       ja (2595 Z.). Kostenloser Abruf; robots.txt und Nutzungsbedingungen
       am 10.08.2026 ohne Nutzungsvorbehalt geprüft.
+
+  # ABGELEHNT AM 06.12.2026 (Ablauf quelle-pruefen). Nachfolger von
+  # business-people-magazin.de, das seit 05.12.2026 auf
+  # www.tageblatt.de/verlag/business-people weiterleitet. Inhaltlich vom
+  # Betreiber gewünscht, rechtlich gesperrt: Die robots.txt erklärt
+  # maschinenlesbar einen Vorbehalt nach § 44b UrhG. Wortlaut:
+  #   "Die Betreiber widersprechen hiermit ausdrücklich der kommerziellen
+  #    Nutzung durch Text- und Data-Mining-Technologien gemäß § 44b UrhG."
+  # Außerdem: kein Feed, keine WordPress-Schnittstelle, keine /sitemap.xml
+  # (alle 404); GPTBot ist gesperrt. Antragsweg für eine Lizenz laut
+  # robots.txt: legal@tageblatt.de. Erst mit schriftlicher Genehmigung erneut
+  # prüfen.
+  - id: tageblatt.de
+    domain: www.tageblatt.de
+    aktiv: false
+    modus: web_search
+    saeule: presse
+    zugang_geprueft_am: 2026-12-06
+    name: Business People (Tageblatt-Verlag)
+    typ: wirtschaft
+    zugang: frei
+    beleg: https://www.tageblatt.de/verlag/business-people
+    begruendung: >-
+      Abgelehnt: Vorbehalt nach § 44b UrhG in der robots.txt (Prüfung
+      06.12.2026).
 
   # PAUSIERT AM 21.11.2026. Der Feed lieferte in vier Läufen in Folge
   # (27.09. bis 16.11.2026) HTTP 406 und machte jeden Lauf zum Teilergebnis.

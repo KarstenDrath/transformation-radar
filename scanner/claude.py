@@ -640,9 +640,13 @@ class ClaudeAdapter:
             max_retries = int(self.lauf.get("anbieter_max_retries", 2))
             if max_retries < 0:
                 raise KonfigurationsFehler("anbieter_max_retries darf nicht negativ sein.")
+            timeout = float(self.lauf.get("anbieter_timeout_sekunden", 300))
+            if timeout <= 0:
+                raise KonfigurationsFehler("anbieter_timeout_sekunden muss positiv sein.")
             self._client = anthropic.Anthropic(
                 api_key=api_schluessel(self.lauf["keychain"]),
                 max_retries=max_retries,
+                timeout=timeout,
             )
         return self._client
 

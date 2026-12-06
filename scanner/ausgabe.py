@@ -44,3 +44,39 @@ def erzwinge_utf8_ausgabe() -> None:
         except (ValueError, OSError):
             # Already detached, or not backed by a real stream. Nothing to fix.
             continue
+
+
+class _Mitschrift:
+    """A text stream that writes to the console and to a UTF-8 log file."""
+
+    def __init__(self, strom: Any, datei: Any) -> None:
+        self._strom = strom
+        self._datei = datei
+
+    def write(self, text: str) -> int:
+        self._datei.write(text)
+        self._datei.flush()
+        return self._strom.write(text)
+
+    def flush(self) -> None:
+        self._datei.flush()
+        self._strom.flush()
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._strom, name)
+
+
+def protokoll_mitschreiben(pfad: str | None) -> None:
+    """Copy everything printed to a UTF-8 log file, if a path is given.
+
+    The program writes the log itself instead of a wrapper piping its output
+    into a file: Windows PowerShell 5.1 decodes piped output with the console
+    code page and writes Tee-Object files in UTF-16, which turned every umlaut
+    in the log of 05.12.2026 into a replacement character. Left unpiped, the
+    console still shows the output live and correctly.
+    """
+    if not pfad:
+        return
+    datei = open(pfad, "a", encoding="utf-8")  # noqa: SIM115 -- open for the process lifetime
+    sys.stdout = _Mitschrift(sys.stdout, datei)
+    sys.stderr = _Mitschrift(sys.stderr, datei)

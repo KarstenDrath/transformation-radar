@@ -716,6 +716,32 @@ def firmenschluessel(name: str, fuellwoerter: list[str]) -> str:
     return " ".join(kern or woerter)
 
 
+def _funde_ohne_gegenstand(conn: sqlite3.Connection, finding_ids: list[int]) -> set[int]:
+    """Findings the company recognition explicitly judged to have no subject.
+
+    The latest recognition per finding decides; an older "no subject" verdict
+    that a later run overturned does not count. The finding itself must also
+    carry no company, so a manual assignment always wins.
+    """
+    if not finding_ids:
+        return set()
+    platzhalter = ",".join("?" * len(finding_ids))
+    zeilen = conn.execute(
+        f"""SELECT fc.finding_id
+            FROM finding_companies fc
+            JOIN findings f ON f.id = fc.finding_id
+            WHERE fc.finding_id IN ({platzhalter})
+              AND f.company_id IS NULL
+              AND fc.id = (SELECT MAX(id) FROM finding_companies
+                           WHERE finding_id = fc.finding_id)
+              AND fc.quelle = 'ki'
+              AND fc.company_id IS NULL
+              AND fc.ist_gegenstand = 0""",
+        finding_ids,
+    ).fetchall()
+    return {int(z[0]) for z in zeilen}
+
+
 def _abgelehnte_firmen(
     conn: sqlite3.Connection,
     grund_liste: tuple[gruende.Grund, ...],
@@ -1074,11 +1100,17 @@ def _sammle_quellen(conn: sqlite3.Connection, config_dir: Path | None) -> list[t
     this thing" without anyone having to sort it by hand.
     """
     domains_cfg = lade_yaml("domains.yaml", config_dir)
-    zeilen: list[tuple[Any, ...]] = []
+    # Several entries may share one domain (a site's news feed and its
+    # personnel feed). Findings are counted per domain, so one row per
+    # domain: two rows would show the same numbers twice and add them up.
+    je_domain: dict[str, list[dict[str, Any]]] = {}
     for eintrag in domains_cfg.get("domains", []):
         if not eintrag.get("aktiv", True):
             continue
         domain = str(eintrag.get("domain") or eintrag.get("id") or "")
+        je_domain.setdefault(domain, []).append(eintrag)
+    zeilen: list[tuple[Any, ...]] = []
+    for domain, eintraege in je_domain.items():
         gelesen = conn.execute(
             "SELECT COUNT(*) FROM findings WHERE quelle_domain = ?", (domain,)
         ).fetchone()[0]
@@ -1090,12 +1122,28 @@ def _sammle_quellen(conn: sqlite3.Connection, config_dir: Path | None) -> list[t
             """,
             (domain,),
         ).fetchone()[0]
-        begruendung = str(eintrag.get("begruendung") or "").strip()
+
+        def _verbunden(werte: list[str]) -> str:
+            return " / ".join(dict.fromkeys(w for w in werte if w))
+
+        begruendung = _verbunden([str(e.get("begruendung") or "").strip() for e in eintraege])
+        art = _verbunden(
+            [
+                _QUELLENART_KLARTEXT.get(str(e.get("typ")), str(e.get("typ") or ""))
+                for e in eintraege
+            ]
+        )
+        abrufweg = _verbunden(
+            [
+                _ABRUFWEG_KLARTEXT.get(str(e.get("modus")), str(e.get("modus") or ""))
+                for e in eintraege
+            ]
+        )
         zeilen.append(
             (
                 domain,
-                _QUELLENART_KLARTEXT.get(str(eintrag.get("typ")), str(eintrag.get("typ") or "")),
-                _ABRUFWEG_KLARTEXT.get(str(eintrag.get("modus")), str(eintrag.get("modus") or "")),
+                art,
+                abrufweg,
                 int(gelesen),
                 int(kandidaten),
                 begruendung,
@@ -2911,7 +2959,10 @@ def run(
         # the sheet denied the very work whose results it was printing.
         if zeile["modell"]:
             bewertungs_modelle.add(str(zeile["modell"]))
-        if zeile["prompt_version"]:
+        # Only prompt files ("classify_v1.md@<hash>"). The rules stage stores a
+        # config checksum joined with a company key in the same column; listed
+        # here, it filled the cell with hundreds of company names.
+        if zeile["prompt_version"] and ".md@" in str(zeile["prompt_version"]):
             bewertungs_pruefsummen.add(str(zeile["prompt_version"]))
 
         if review_entscheidung == "abgelehnt":
@@ -3079,6 +3130,7 @@ def run(
     kandidaten = [k for k in kandidaten if not _faellt_weg(k)]
 
     bericht_cfg = lauf_cfg.get("bericht", {}) or {}
+    veraltet_nach_jahren = int(bericht_cfg.get("kennzahl_veraltet_nach_jahren", 0))
 
     # ADR-0034: only rows the classifier placed in one of the three phases are
     # leads. A row without a phase is moved to the "Aussortiert" sheet with its
@@ -3123,6 +3175,30 @@ def run(
                 )
             )
         kandidaten = mit_anlass
+
+    # ADR-0038: the company recognition found no single company as subject
+    # (an industry overview, a sector-wide wage deal). Classify may still put
+    # a name in its own field, but there is no one to call. Only an explicit
+    # "no subject" verdict counts: a finding whose recognition failed or never
+    # ran stays in the list.
+    if bool(bericht_cfg.get("ohne_gegenstand_aussortieren", False)):
+        ohne_gegenstand = _funde_ohne_gegenstand(conn, [k.finding_id for k in kandidaten])
+        mit_gegenstand: list[KandidatZeile] = []
+        for kandidat in kandidaten:
+            if kandidat.finding_id not in ohne_gegenstand or behalten(kandidat):
+                mit_gegenstand.append(kandidat)
+                continue
+            ausgeschlossen.append(
+                (
+                    kandidat.nummer,
+                    kandidat.firma,
+                    "Keine einzelne Firma: Die Meldung behandelt eine Branche oder mehrere "
+                    "Unternehmen nebeneinander, nicht ein bestimmtes Unternehmen.",
+                    "keine einzelne Firma (ADR-0038)",
+                    kandidat.quelle_url,
+                )
+            )
+        kandidaten = mit_gegenstand
 
     # ADR-0037: a rejection whose reason describes the company -- too small,
     # outside the target group, already a client -- also holds for the next
@@ -3263,7 +3339,9 @@ def run(
         # mehr erfolgt. Ergänzt wird nur im bezahlten Zweig.
         kandidat = replace(
             roh_kandidat,
-            kennzahlen=kennzahlen.zelle(conn, roh_kandidat.company_id),
+            kennzahlen=kennzahlen.zelle(
+                conn, roh_kandidat.company_id, veraltet_nach_jahren=veraltet_nach_jahren
+            ),
         )
         # ADR-0034: a company already known to be too small leaves the list
         # before anything is paid for it.
@@ -3356,7 +3434,12 @@ def run(
                     system_prompt=kennzahlen_prompt,
                     run_id=run_id,
                 )
-                kandidat = replace(kandidat, kennzahlen=kennzahlen.zelle(conn, kandidat.company_id))
+                kandidat = replace(
+                    kandidat,
+                    kennzahlen=kennzahlen.zelle(
+                        conn, kandidat.company_id, veraltet_nach_jahren=veraltet_nach_jahren
+                    ),
+                )
                 # Second look with the figures just found: a company that
                 # turns out too small gets no conversation starter.
                 grund = _zu_klein(kandidat)

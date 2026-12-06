@@ -111,6 +111,32 @@ FIT_QUELLFELDER = {
 }
 
 _LEER_RE = re.compile(r"\s+")
+# Typographic variants that a model writes interchangeably with the plain
+# character. Folding them is not paraphrase tolerance: the words and their
+# order must still match exactly.
+_ZEICHEN_FALTUNG = str.maketrans(
+    {
+        "\u201e": '"',  # low double quote
+        "\u201c": '"',  # left double quote
+        "\u201d": '"',  # right double quote
+        "\u00ab": '"',  # guillemet left
+        "\u00bb": '"',  # guillemet right
+        "\u201a": "'",  # low single quote
+        "\u2018": "'",  # left single quote
+        "\u2019": "'",  # right single quote / apostrophe
+        "\u2013": "-",  # en dash
+        "\u2014": "-",  # em dash
+    }
+)
+# Source texts often carry a space before punctuation ("C&A ."), left over
+# from stripped markup; a model never reproduces it.
+_LEER_VOR_SATZZEICHEN_RE = re.compile(r"\s+([.,;:!?)])")
+# An omission mark inside a quote: "...", "…", "[...]", "[…]".
+_AUSLASSUNG_RE = re.compile(r"\s*\[?(?:\.\.\.|\u2026)\]?\s*")
+# Each piece around an omission must be long enough to identify a passage on
+# its own. Shorter pieces ("der", "und es") occur in almost any article, and
+# a quote assembled from them would prove nothing.
+_MIN_WOERTER_JE_TEILSTUECK = 3
 
 
 class ClaudeCaller(Protocol):
@@ -242,17 +268,50 @@ def normalisiere_leerzeichen(text: str) -> str:
     return _LEER_RE.sub(" ", text).strip()
 
 
+def _vergleichsform(text: str) -> str:
+    text = normalisiere_leerzeichen(text.translate(_ZEICHEN_FALTUNG))
+    return _LEER_VOR_SATZZEICHEN_RE.sub(r"\1", text)
+
+
 def belegzitat_im_text(zitat: str, roh_text: str) -> bool:
     """Mechanical check: is the claimed quote really in the stored raw text?
 
-    ADR-0004 point 3: a deterministic string comparison after whitespace
-    normalisation, not a second model call. A correct-but-paraphrased quote
-    legitimately fails this check on purpose — that is a deferral, not a
-    false positive, per ADR-0004's own tradeoff note.
+    ADR-0004 point 3: a deterministic string comparison, not a second model
+    call. A correct-but-paraphrased quote legitimately fails this check on
+    purpose — that is a deferral, not a false positive, per ADR-0004's own
+    tradeoff note.
+
+    Tolerated (ADR-0038): whitespace, typographic quote marks and dashes, a
+    space before punctuation, and omission marks. A quote with an omission
+    passes only if every piece around it occurs verbatim, in the same order,
+    and is at least _MIN_WOERTER_JE_TEILSTUECK words long.
     """
     if not zitat or not zitat.strip():
         return False
-    return normalisiere_leerzeichen(zitat) in normalisiere_leerzeichen(roh_text)
+    text = _vergleichsform(roh_text)
+    stuecke = [s.strip() for s in _AUSLASSUNG_RE.split(_vergleichsform(zitat)) if s.strip()]
+    if not stuecke:
+        return False
+    if len(stuecke) > 1 and any(len(s.split()) < _MIN_WOERTER_JE_TEILSTUECK for s in stuecke):
+        return False
+    position = 0
+    for stueck in stuecke:
+        fundstelle = text.find(stueck, position)
+        if fundstelle < 0:
+            return False
+        position = fundstelle + len(stueck)
+    return True
+
+
+def belegtext(fund: Any) -> str:
+    """The text the model was shown and may quote from: headline and body.
+
+    The model reads the headline as part of the article (see _finding_prompt), so
+    a quote from it is a quote from the source. Checking the body alone sent
+    every headline quote to the review queue.
+    """
+    titel = fund["titel"] or ""
+    return f"{titel}\n{fund['roh_text'] or ''}"
 
 
 def lade_prompt(prompts_dir: Path | None = None) -> tuple[str, str]:
@@ -722,7 +781,7 @@ def _bewertung_speichern(
     boersennotiert_ausschliessen: bool = True,
 ) -> str:
     """Apply deterministic checks and append one model judgement."""
-    geprueft = belegzitat_im_text(daten["belegzitat"], fund["roh_text"])
+    geprueft = belegzitat_im_text(daten["belegzitat"], belegtext(fund))
     ergebnis = daten["ergebnis"] if geprueft else ERGEBNIS_ZURUECKGESTELLT
     begruendung = _begruendung_mit_kontext(daten)
     sensibel = False

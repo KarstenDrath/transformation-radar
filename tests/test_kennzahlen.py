@@ -236,3 +236,15 @@ def test_voruebergehender_fehler_haelt_den_bericht_nicht_auf(tmp_path: Any) -> N
     assert werte == dict.fromkeys(kennzahlen.MERKMALE)
     # Nichts vermerkt: Der Fund wurde nie beantwortet, der nächste Lauf darf fragen.
     assert conn.execute("SELECT COUNT(*) FROM generated_texts").fetchone()[0] == 0
+
+
+def test_alte_wikidata_angabe_wird_markiert() -> None:
+    werte: dict[str, str | None] = dict.fromkeys(kennzahlen.MERKMALE)
+    werte["mitarbeiterzahl"] = "1.700, Stand 2011"
+    werte["umsatz"] = "4,2 Mrd. EUR, Stand 2025"
+    text = kennzahlen.als_text(werte, veraltet_nach_jahren=3, heute_jahr=2026)
+    zeilen = text.split("\n")
+    assert zeilen[0].endswith(kennzahlen.VERALTET_HINWEIS)
+    assert not zeilen[1].endswith(kennzahlen.VERALTET_HINWEIS)
+    # Abgeschaltet: keine Markierung.
+    assert kennzahlen.VERALTET_HINWEIS not in kennzahlen.als_text(werte, heute_jahr=2026)

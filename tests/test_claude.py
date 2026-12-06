@@ -350,6 +350,7 @@ def test_client_verwendet_konfigurierte_sdk_retries(
     lauf_path = config_dir / "lauf.yaml"
     lauf = yaml.safe_load(lauf_path.read_text(encoding="utf-8"))
     lauf["anbieter_max_retries"] = 4
+    lauf["anbieter_timeout_sekunden"] = 120
     lauf_path.write_text(yaml.safe_dump(lauf), encoding="utf-8")
     conn = sqlite3.connect(":memory:")
     conn.row_factory = sqlite3.Row
@@ -366,7 +367,7 @@ def test_client_verwendet_konfigurierte_sdk_retries(
     monkeypatch.setattr(anthropic, "Anthropic", fake_anthropic)
 
     assert adapter._hole_client() is fake_client  # noqa: SLF001
-    assert erhalten == {"api_key": "test-key", "max_retries": 4}
+    assert erhalten == {"api_key": "test-key", "max_retries": 4, "timeout": 120.0}
 
 
 def test_system_prompt_is_sent_as_a_cacheable_block(

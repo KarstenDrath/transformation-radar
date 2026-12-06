@@ -82,6 +82,12 @@ BESCHRIFTUNG = {
 # Where a value came from, in the reader's words. Shown behind every value:
 # a figure from the company's own website and one from a newspaper deserve
 # different trust, and whoever opens a call with it should know which it is.
+# Wikidata dates a figure ("1.700, Stand 2011"). A figure that old is still
+# shown, because no figure would hide what is known, but marked, so nobody
+# quotes it on the phone as current.
+_STAND_JAHR_RE = re.compile(r"Stand (\d{4})")
+VERALTET_HINWEIS = "– veraltet, bitte prüfen"
+
 HERKUNFT = {
     "presse": "Artikel",
     "unternehmen_selbst": "Website",
@@ -222,7 +228,21 @@ def pruefe(daten: dict[str, Any], roh_text: str) -> list[Kennzahl]:
     return behalten
 
 
-def als_text(werte: dict[str, str | None], herkunft: dict[str, str] | None = None) -> str:
+def _veraltet(wert: str, veraltet_nach_jahren: int, heute_jahr: int) -> bool:
+    """A value carrying "Stand <year>" older than the configured span."""
+    if veraltet_nach_jahren <= 0:
+        return False
+    treffer = _STAND_JAHR_RE.search(wert)
+    return bool(treffer) and heute_jahr - int(treffer.group(1)) > veraltet_nach_jahren
+
+
+def als_text(
+    werte: dict[str, str | None],
+    herkunft: dict[str, str] | None = None,
+    *,
+    veraltet_nach_jahren: int = 0,
+    heute_jahr: int | None = None,
+) -> str:
     """The cell content: what is known, in the reader's words, one value a line.
 
     Never an empty cell. An empty cell in a customer document reads as a defect;
@@ -238,6 +258,8 @@ def als_text(werte: dict[str, str | None], herkunft: dict[str, str] | None = Non
         quelle = HERKUNFT.get((herkunft or {}).get(merkmal, ""))
         if quelle:
             zeile += f" ({quelle})"
+        if _veraltet(wert, veraltet_nach_jahren, heute_jahr or datetime.now(UTC).year):
+            zeile += f" {VERALTET_HINWEIS}"
         zeilen.append(zeile)
     return "\n".join(zeilen) if zeilen else LEER_HINWEIS
 
@@ -262,10 +284,12 @@ def _vorhanden_mit_herkunft(
     return werte, herkunft
 
 
-def zelle(conn: sqlite3.Connection, company_id: int | None) -> str:
+def zelle(
+    conn: sqlite3.Connection, company_id: int | None, *, veraltet_nach_jahren: int = 0
+) -> str:
     """The finished cell for one company, each value with its source."""
     werte, herkunft = _vorhanden_mit_herkunft(conn, company_id)
-    return als_text(werte, herkunft)
+    return als_text(werte, herkunft, veraltet_nach_jahren=veraltet_nach_jahren)
 
 
 def _prompt(firma_name: str, titel: str, roh_text: str) -> str:

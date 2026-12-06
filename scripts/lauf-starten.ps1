@@ -89,15 +89,21 @@ $env:PYTHONUNBUFFERED = '1'
 Write-Host " Protokoll: $protokoll"
 Write-Host ''
 
+# Das Programm schreibt das Protokoll selbst (scanner/ausgabe.py). Eine
+# Umleitung ueber Tee-Object machte am 05.12.2026 alle Umlaute unlesbar:
+# PowerShell 5.1 liest die Ausgabe in der falschen Kodierung und schreibt
+# die Datei in UTF-16. Ohne Umleitung zeigt das Fenster die Ausgabe live.
+$env:SCANNER_PROTOKOLL = $protokoll
 if ($Resume -gt 0) {
     Write-Host " Setze Lauf $Resume fort."
-    uv run scanner run --resume $Resume 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath $protokoll
+    uv run scanner run --resume $Resume
 } else {
-    uv run scanner run 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath $protokoll
+    uv run scanner run
 }
 # Gleich danach sichern: Jeder weitere Befehl ueberschreibt $LASTEXITCODE.
 $code = $LASTEXITCODE
-"Exitcode: $code  Ende: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')" | Add-Content -Path $protokoll
+$utf8 = New-Object System.Text.UTF8Encoding $false
+[System.IO.File]::AppendAllText($protokoll, "Exitcode: $code  Ende: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')`r`n", $utf8)
 
 # Wachhalten wieder freigeben (ES_CONTINUOUS allein).
 if ($wachhalten) { [Radar.Strom]::SetThreadExecutionState([uint32]2147483648) | Out-Null }
