@@ -62,6 +62,7 @@ STUFE_ESKALATION = "escalate"
 ERGEBNIS_ZIELSIGNAL = "zielsignal"
 ERGEBNIS_KEIN_ZIELSIGNAL = "kein_zielsignal"
 ERGEBNIS_UNSICHER = "unsicher"
+NACHBEWERTUNG_MARKE = "+nachbewertung-"
 ERGEBNIS_ZURUECKGESTELLT = "zurueckgestellt"  # belegzitat not found in roh_text
 
 # The five Armenakis fields, in the order the prompt presents them. Assessments
@@ -767,6 +768,49 @@ ORDER BY a.id
 """
 
 
+_FUND_SPALTEN = """f.id AS finding_id, f.company_id, f.titel, f.quelle_url, f.quelle_domain,
+       f.roh_text, f.seite_alter, f.gefunden_am, f.anlassart"""
+
+
+def _benannte_funde(conn: sqlite3.Connection, finding_ids: list[int]) -> list[sqlite3.Row]:
+    """The named findings that still carry text, in the order given."""
+    if not finding_ids:
+        return []
+    platzhalter = ",".join("?" * len(finding_ids))
+    zeilen = conn.execute(
+        f"""SELECT {_FUND_SPALTEN} FROM findings f
+            WHERE f.id IN ({platzhalter})
+              AND f.roh_text IS NOT NULL AND f.roh_text != ''""",
+        finding_ids,
+    ).fetchall()
+    nach_id = {int(z["finding_id"]): z for z in zeilen}
+    return [nach_id[n] for n in dict.fromkeys(finding_ids) if n in nach_id]
+
+
+def _benannte_eskalationen(
+    conn: sqlite3.Connection, run_id: int, finding_ids: list[int], schwelle: float
+) -> list[sqlite3.Row]:
+    """Named findings whose judgement from THIS run fell below the threshold.
+
+    Measured against the newest classify row of this run, not against any
+    older escalation: a re-judged finding is a new case, and an escalation
+    from an earlier judgement says nothing about the new one.
+    """
+    if not finding_ids:
+        return []
+    platzhalter = ",".join("?" * len(finding_ids))
+    return conn.execute(
+        f"""SELECT {_FUND_SPALTEN} FROM assessments a
+            JOIN findings f ON f.id = a.finding_id
+            WHERE a.stufe = 'classify' AND a.run_id = ? AND a.konfidenz < ?
+              AND f.id IN ({platzhalter})
+              AND a.id = (SELECT MAX(n.id) FROM assessments n
+                          WHERE n.finding_id = f.id AND n.stufe = 'classify')
+            ORDER BY a.id""",
+        [run_id, schwelle, *finding_ids],
+    ).fetchall()
+
+
 def _bewertung_speichern(
     conn: sqlite3.Connection,
     *,
@@ -858,8 +902,16 @@ def run(
     config_dir: Path | None = None,
     trockenlauf: bool = False,
     claude_adapter: ClaudeCaller | None = None,
+    nur_funde: list[int] | None = None,
 ) -> dict[str, int]:
     """Classify every finding that passed `rules`. Writes assessments with stufe='classify'.
+
+    `nur_funde` judges exactly these finding ids again, on purpose bypassing
+    the once-per-prompt-version rule, the age gate and the per-run cap: it is
+    the deliberate, paid re-judgement of named cases, for instance after the
+    quote check changed (ADR-0038). Escalation then stays limited to them.
+    Findings whose stored text was already deleted are skipped, since there is
+    nothing left to judge.
 
     Idempotent per finding like rules.run: a finding with an existing
     stufe='classify' row is skipped, so re-running does not duplicate rows
@@ -897,7 +949,33 @@ def run(
 
     finale_ergebnisse: dict[int, str] = {}
     max_alter_tage = int(lauf_cfg.get("max_alter_tage", 60))
-    funde = conn.execute(_OFFENE_FUNDE_SQL, (prompt_version, f"-{max_alter_tage} days")).fetchall()
+    if nur_funde is not None:
+        funde = _benannte_funde(conn, nur_funde)
+        # One judgement per finding and prompt version is a schema rule
+        # (ADR-0004: every verdict traceable to exactly one instruction text).
+        # A re-judgement with the same prompt is therefore stored under the
+        # prompt checksum plus a visible marker, and a resumed re-judgement
+        # skips what it already paid for.
+        speicher_version = f"{prompt_version}{NACHBEWERTUNG_MARKE}{run_id}"
+        erledigt = {
+            int(z[0])
+            for z in conn.execute(
+                "SELECT finding_id FROM assessments WHERE stufe = ? AND prompt_version = ?",
+                (STUFE, speicher_version),
+            )
+        }
+        funde = [f for f in funde if int(f["finding_id"]) not in erledigt]
+        ohne_text = sorted(set(nur_funde) - {int(f["finding_id"]) for f in funde})
+        if ohne_text:
+            print(
+                f"[classify] Ohne gespeicherten Artikeltext oder unbekannt, übersprungen: "
+                f"{', '.join(str(n) for n in ohne_text)}"
+            )
+    else:
+        speicher_version = prompt_version
+        funde = conn.execute(
+            _OFFENE_FUNDE_SQL, (prompt_version, f"-{max_alter_tage} days")
+        ).fetchall()
 
     # Per-run spending control, distinct from the cost brake (ADR-0022 point 5).
     # The brake catches a programming error; this decides how much yield gets
@@ -906,7 +984,7 @@ def run(
     # no row to show for it.
     deckel = int(lauf_cfg.get("max_bewertungen_je_lauf", 0) or 0)
     wartend = 0
-    if deckel > 0 and len(funde) > deckel:
+    if nur_funde is None and deckel > 0 and len(funde) > deckel:
         wartend = len(funde) - deckel
         funde = funde[:deckel]
         print(
@@ -978,7 +1056,7 @@ def run(
             daten=daten,
             stufe=STUFE,
             modell_name=modell_name,
-            prompt_version=prompt_version,
+            prompt_version=speicher_version,
             run_id=run_id,
             bewertet_am=jetzt(),
             ausschluss_branchen=ausschluss_branchen,
@@ -1029,10 +1107,13 @@ def run(
     # The stronger-model path was already part of ADR-0005 and config. Query
     # the database after phase one so a prior run that stopped between both
     # calls is resumed instead of permanently skipping its second judgement.
-    eskalationen = conn.execute(
-        _OFFENE_ESKALATIONEN_SQL,
-        (prompt_version, eskalations_schwelle, prompt_version),
-    ).fetchall()
+    if nur_funde is not None:
+        eskalationen = _benannte_eskalationen(conn, run_id, nur_funde, eskalations_schwelle)
+    else:
+        eskalationen = conn.execute(
+            _OFFENE_ESKALATIONEN_SQL,
+            (prompt_version, eskalations_schwelle, prompt_version),
+        ).fetchall()
     for fund in eskalationen:
         finding_id = int(fund["finding_id"])
         attempt_id = _item_versuch_starten(conn, run_id, STUFE_ESKALATION, finding_id)
@@ -1083,7 +1164,7 @@ def run(
             daten=daten,
             stufe=STUFE_ESKALATION,
             modell_name=eskalations_modell,
-            prompt_version=prompt_version,
+            prompt_version=speicher_version,
             run_id=run_id,
             bewertet_am=jetzt(),
             ausschluss_branchen=ausschluss_branchen,

@@ -609,7 +609,9 @@ def _dry_run(stufe: str, run_id: int) -> None:
     print("[scanner] Keine Quelle, kein Claude-Aufruf und kein Bericht wurden ausgeführt.")
 
 
-def _einzelstufe(conn: sqlite3.Connection, run_id: int, stufe: str) -> int:
+def _einzelstufe(
+    conn: sqlite3.Connection, run_id: int, stufe: str, funde: list[int] | None = None
+) -> int:
     if stufe == "collect":
         gefunden = _stufe_ausfuehren(
             conn, run_id, "collect", lambda: collect.run(conn, run_id, lauf_abschliessen=False)
@@ -651,7 +653,9 @@ def _einzelstufe(conn: sqlite3.Connection, run_id: int, stufe: str) -> int:
         return 2 if status == "partial" else 0
 
     if stufe == "classify":
-        ergebnis = _stufe_ausfuehren(conn, run_id, "classify", lambda: classify.run(conn, run_id))
+        ergebnis = _stufe_ausfuehren(
+            conn, run_id, "classify", lambda: classify.run(conn, run_id, nur_funde=funde)
+        )
         assert isinstance(ergebnis, dict)
         _gefunden, klassifiziert, durchgekommen = _laufzaehler(
             conn,
@@ -979,6 +983,17 @@ def _parser() -> argparse.ArgumentParser:
             action="store_true",
             help="Nur Konfiguration und Ablauf prüfen; keine Quellen oder API aufrufen.",
         )
+        if name == "classify":
+            stage_parser.add_argument(
+                "--funde",
+                type=int,
+                nargs="+",
+                metavar="FUND_NR",
+                help=(
+                    "Nur diese Funde (Spalte 'Fund-Nr.') neu bewerten, auch wenn sie schon "
+                    "bewertet sind. Kostet je Fund einen Modellaufruf."
+                ),
+            )
         if name == "run":
             stage_parser.add_argument(
                 "--resume",
@@ -1171,7 +1186,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.befehl == "run":
             return _gesamt_lauf(conn, run_id)
-        return _einzelstufe(conn, run_id, args.befehl)
+        return _einzelstufe(conn, run_id, args.befehl, getattr(args, "funde", None))
     except (
         BudgetUeberschritten,
         ServerToolFortsetzungUeberschritten,

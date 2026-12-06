@@ -521,3 +521,61 @@ def test_zweimal_unbrauchbar_schreibt_den_grund_mit(tmp_path: Path) -> None:
     assert zeile["fehlerklasse"] == "model_output_invalid"
     assert "zwei Versuche" in zeile["fehlermeldung"]
     assert "max_tokens" in zeile["fehlermeldung"]
+
+
+def test_benannte_funde_werden_trotz_vorhandener_bewertung_neu_bewertet(
+    tmp_path: Path,
+) -> None:
+    """`nur_funde` re-judges exactly the named findings and nothing else."""
+    conn = connect(tmp_path / "scanner.db")
+    init_schema(conn)
+    run_id = _seed(conn)
+    _seed_weiteren_fund(conn, run_id, "zwei")
+    fake = FakeAdapter(_payload())
+    classify.run(conn, run_id, claude_adapter=fake)
+    assert len(fake.calls) == 2
+
+    # Der normale Weg zahlt kein zweites Mal ...
+    assert classify.run(conn, run_id, claude_adapter=fake) == {}
+    # ... der benannte schon, aber nur für den genannten Fund. Eine unbekannte
+    # Nummer wird übersprungen, nicht geraten.
+    ergebnis = classify.run(conn, run_id, claude_adapter=fake, nur_funde=[2, 999])
+    assert ergebnis == {"zielsignal": 1}
+    assert len(fake.calls) == 3
+    zeilen = conn.execute(
+        "SELECT finding_id FROM assessments WHERE stufe = 'classify' ORDER BY id"
+    ).fetchall()
+    assert [z["finding_id"] for z in zeilen] == [1, 2, 2]
+    neueste = conn.execute(
+        "SELECT prompt_version FROM assessments WHERE stufe = 'classify' ORDER BY id DESC LIMIT 1"
+    ).fetchone()["prompt_version"]
+    assert neueste.endswith(f"{classify.NACHBEWERTUNG_MARKE}{run_id}")
+    # Fortgesetzt im selben Lauf: kein zweiter bezahlter Aufruf.
+    assert classify.run(conn, run_id, claude_adapter=fake, nur_funde=[2]) == {}
+    assert len(fake.calls) == 3
+
+
+def test_benannte_funde_eskalieren_nur_sich_selbst(tmp_path: Path) -> None:
+    """Escalation in `nur_funde` mode never reaches findings outside the list."""
+    conn = connect(tmp_path / "scanner.db")
+    init_schema(conn)
+    run_id = _seed(conn)
+    _seed_weiteren_fund(conn, run_id, "zwei")
+    unsicher = {**_payload(), "konfidenz": 0.1}
+    fake = FakeAdapter(unsicher)
+    # Fund 1 bekommt eine unsichere Bewertung, aber keine Eskalation, weil der
+    # Lauf nur Fund 2 benennt.
+    conn.execute(
+        """INSERT INTO assessments (finding_id, stufe, ergebnis, konfidenz, bewertet_am,
+                                    prompt_version, run_id)
+           VALUES (1, 'classify', 'kein_zielsignal', 0.1, ?, ?, ?)""",
+        (_GEFUNDEN_AM, classify.lade_prompt()[1], run_id),
+    )
+    conn.commit()
+    classify.run(conn, run_id, claude_adapter=fake, nur_funde=[2])
+    rollen = [rolle for rolle, _prompt, _kw in fake.calls]
+    assert rollen == [classify.ROLLE, classify.ROLLE_ESKALATION]
+    eskaliert = conn.execute(
+        "SELECT finding_id FROM assessments WHERE stufe = 'escalate'"
+    ).fetchall()
+    assert [z["finding_id"] for z in eskaliert] == [2]
