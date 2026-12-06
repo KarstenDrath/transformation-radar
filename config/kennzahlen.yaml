@@ -45,6 +45,16 @@ firmenseite:
     - /profil
     - /about-us
     - /company
+    # Karriereseiten nennen die Mitarbeiterzahl oft als Arbeitgeberargument
+    # („werde eine von 2.500 Kolleginnen und Kollegen"). Gemessen am 06.12.2026
+    # an 22 Firmen ohne Größenangabe: belegte Mitarbeiterzahl danach bei 4.
+    - /karriere
+    - /de/karriere
+    - /jobs
+    - /arbeitgeber
+    - /careers
+    - /en/company
+    - /en/about-us
   link_stichworte:
     - über uns
     - ueber uns
@@ -55,7 +65,13 @@ firmenseite:
     - geschichte
     - historie
     - about us
-  max_seiten: 4
+    - karriere
+    - arbeitgeber
+    - jobs
+    - careers
+    - who we are
+    - wir über uns
+  max_seiten: 6
   max_zeichen_seite: 400000
 
   # An das Modell geht nicht die ganze Seite, sondern das Umfeld dieser Wörter.
@@ -79,6 +95,18 @@ firmenseite:
     - familienunternehmen
     - inhabergefuehrt
     - gruppe
+    - kolleg
+    - menschen
+    # Englischsprachige Firmenseiten, etwa bei Konzerntöchtern.
+    - employee
+    - staff
+    - people
+    - revenue
+    - turnover
+    - founded
+    - headquarter
+    - location
+    - countries
   # Höchstzahl Zeichen, die je Firma an das Modell gehen -- über alle Seiten
   # zusammen. Rund 2.500 Eingabe-Token, also etwa 0,3 Cent je Firma.
   max_zeichen: 9000
