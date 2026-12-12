@@ -62,11 +62,24 @@ jeweils mit der letzten Entscheidung und dem letzten Grund, nur lesend:
   vorgesehen.
 - Die Fälle, die das Feedback mit Punkt 2 treffen wollte (etwa Stadtparfümerie Pieper), bleiben
   in der Liste, solange ihre Größe unbekannt ist. Der wirksamere Hebel ist eine bessere
-  Trefferquote bei den Kennzahlen: Heute hat nur gut ein Viertel der entschiedenen Fälle eine
-  belegte Größe.
+  Trefferquote bei den Kennzahlen. Nachgemessen am 13.12.2026: Von den 115 Firmen, für die
+  Website und Wikidata abgefragt wurden, haben 66 (57 %) eine belegte Größe. Bei den übrigen 49
+  fehlt meist der geprüfte Wikidata-Eintrag (29), oder die Website nennt keine Zahl (16) oder hat
+  keine Seite mit Kennzahlen (15). Die niedrigere Quote unter den entschiedenen Fällen (43 von
+  144) liegt daran, dass 74 davon entschieden wurden, bevor es die Abfrage gab.
 - Ohne Branchenangabe in fester Form sind Branchenkampagnen aus dem Radar heraus nicht möglich.
   Voraussetzung wäre eine Zuordnung zu einer festen Branchenliste, etwa den 19 Werten aus
   ADR-0024.
+
+## Nachtrag 13.12.2026: Liste aus HubSpot
+
+Die lokale Liste wurde einmalig aus HubSpot ergänzt: alle Firmen im Lebenszyklus „Customer“
+(59) und „Opportunity“ (67), bereinigt um Einträge ohne Firma und Dubletten, zusammen mit den
+sieben Firmen aus dem Termin 109 Einträge. Das ist eine von Hand angestoßene Abfrage, keine
+CRM-Anbindung im Programm; die bleibt in v1 ausgeschlossen. Gegen die Datenbank abgeglichen
+trifft die Liste 35 Firmennamen. Zwei Arten von Treffern sind zu prüfen: eigenständige
+Händler, die den Markennamen eines Kunden tragen, und Konzernteile, die an der Börse
+eigenständig sind, aber über den Namen des Mutterkonzerns treffen.
 
 ## Geprüft
 
