@@ -320,6 +320,17 @@ berichte_ordner: '~/OneDrive - Leadership Choices GmbH/Dokumente - LC Shaking th
 # Datum, der Name davor darf sich also ändern. Leer = nur das Datum.
 bericht_dateiname: 'LC Transformation Radar'
 
+# Sicherung nach jedem Lauf (ADR-0041): eine Kopie der Datenbank und der Liste
+# config/beziehungen.yaml. Der Ordner wird angelegt, wenn er fehlt; der Ordner
+# darüber muss da sein. Leer = keine Sicherung. Vollständiger Pfad, kein Bezug
+# auf berichte_ordner (Projektregel 8).
+sicherung_ordner: '~/OneDrive - Leadership Choices GmbH/Dokumente - LC Shaking the tree/30 Organizational Coaching/10 LC Transformation Radar/Backup'
+
+# Wie viele Sicherungen bleiben liegen; ältere werden gelöscht. Jede Kopie
+# enthält Personendaten: Was in der Datenbank nach Frist gelöscht wird, steht
+# in einer Kopie höchstens noch so viele Läufe lang.
+sicherung_anzahl: 4
+
 # Wo der API-Schlüssel liegt. Der Schlüssel selbst gehört NIE in eine Datei im
 # Projektordner: alles hier kann in die Versionsverwaltung geraten, und ein
 # einmal veröffentlichter Schlüssel bleibt dort auffindbar.

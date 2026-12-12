@@ -206,6 +206,7 @@ Alle in `docs/adr/`, Vorlage in `docs/adr/TEMPLATE.md`. Die tragenden:
 | [0038](docs/adr/ADR-0038-zitatpruefung-und-meldungen-ohne-firma.md) | Zitatprüfung liest Überschrift und Text und verzeiht Schreibweisen, nicht Umformulierungen; Meldungen ohne einzelne Firma stehen im Blatt „Aussortiert“ |
 | [0039](docs/adr/ADR-0039-arbeitsliste-in-arbeit-und-archiv.md) | Jeder Fall in genau einem Blatt: Kandidaten, „In Arbeit“ (freigegeben), „Archiv“ (gewonnen / verloren / abgeschlossen), Aussortiert mit Spalte „Zurückholen“; Spalten „Lead“, „Nächster Schritt“, „Verlauf“; „Behalten“ entfällt |
 | [0040](docs/adr/ADR-0040-beziehung-lc-und-gemessene-verzichte.md) | Spalte „Beziehung LC“ aus `config/beziehungen.yaml` (von Git ignoriert); „bereits Kunde“ gilt nur für die Meldung; Spalte „Branche“ aus der Bewertung; Menü „Ihre Entscheidung“: offen / in Arbeit / abgelehnt / zurückgestellt; unbekannte Größe, Rollenfilter für Führungswechsel und Branchen-Negativliste nach Messung nicht gebaut |
+| [0041](docs/adr/ADR-0041-sicherung-nach-jedem-lauf.md) | Nach jedem Lauf eine Kopie von Datenbank und Kundenliste in den SharePoint-Ordner „Backup“, die vier neuesten bleiben; Löschkonzept in `PRIVACY.md` dafür noch nachzutragen |
 
 Vollständige Liste inklusive der überholten: `ls docs/adr/`.
 

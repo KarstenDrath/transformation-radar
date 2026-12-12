@@ -25,6 +25,7 @@ from scanner import (
     loeschen,
     report,
     rules,
+    sicherung,
     triage,
 )
 from scanner.ausgabe import erzwinge_utf8_ausgabe, protokoll_mitschreiben
@@ -184,6 +185,30 @@ def _letzten_stufenfehler_nachtragen(
         status="retryable_error" if ist_budget else "permanent_error",
         fehlerklasse="budget" if ist_budget else "stage_abort",
         fehlermeldung=grund,
+    )
+
+
+def _sicherung_anlegen(conn: sqlite3.Connection, run_id: int) -> None:
+    """Back up after the run; a failed backup is reported, never fatal.
+
+    The workbook is already written and the run already paid for. Failing the
+    run over the copy would hide a good result behind an error; staying silent
+    would let a broken backup go unnoticed for weeks. So it is printed loudly.
+    """
+    try:
+        ergebnis = sicherung.sichern(conn, run_id)
+    except Exception as fehler:  # noqa: BLE001 - any failure here must not cost the run
+        print(
+            f"[scanner] ACHTUNG: Sicherung fehlgeschlagen ({type(fehler).__name__}: {fehler}). "
+            "Der Bericht ist davon nicht betroffen."
+        )
+        return
+    if ergebnis is None:
+        print("[scanner] Keine Sicherung: sicherung_ordner in config/lauf.yaml ist leer.")
+        return
+    print(
+        f"[scanner] Sicherung: {len(ergebnis.dateien)} Datei(en) nach {ergebnis.ordner}, "
+        f"{len(ergebnis.entfernt)} ältere entfernt."
     )
 
 
@@ -945,6 +970,7 @@ def _gesamt_lauf(conn: sqlite3.Connection, run_id: int) -> int:
     )
     if isinstance(bericht, Path) and bericht.exists():
         _bericht_finalisieren(conn, run_id, bericht)
+    _sicherung_anlegen(conn, run_id)
     print(
         f"[scanner] Lauf {run_id} abgeschlossen: {gefunden} neue Funde, "
         f"Vorauswahl {vorauswahl}, Firmenerkennung {erkennung}, "

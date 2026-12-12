@@ -291,6 +291,19 @@ nicht, weder in `berichte/` noch auf SharePoint. Die Aufbewahrungsfristen gelten
 für die Datenbank. Wie lange Mappen liegen bleiben dürfen, ist eine offene Frage
 für `PRIVACY.md`.
 
+### Sicherung (seit 12.12.2026, ADR-0041)
+
+Nach jedem Lauf legt das Radar eine Kopie der Datenbank und der Kundenliste in den
+Unterordner **„Backup“** des SharePoint-Ordners, etwa `scanner-2026-12-12-lauf160.db` und
+`beziehungen-2026-12-12-lauf160.yaml`. Die vier neuesten bleiben liegen, ältere löscht das
+Radar selbst. Im Protokoll steht am Ende „Sicherung: … Datei(en) nach …“; steht dort
+„ACHTUNG: Sicherung fehlgeschlagen“, ist der Bericht trotzdem fertig, aber die Kopie fehlt.
+
+**Wiederherstellen**, etwa auf einem neuen Rechner: die neueste `scanner-….db` als
+`data\scanner.db` in den Projektordner legen und die passende `beziehungen-….yaml` als
+`config\beziehungen.yaml`. Danach prüfen, ob seit dem Datum der Kopie ein Widerspruch nach
+Art. 21 DSGVO eingegangen ist, und ihn mit `kontakt-sperren` erneut eintragen.
+
 ### Wenn etwas schiefgeht
 
 Ein Fehler in einem einzelnen Schritt beendet den Lauf in aller Regel nicht mehr.

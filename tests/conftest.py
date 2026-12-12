@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from scanner import report
+from scanner import report, sicherung
 
 
 @pytest.fixture(autouse=True)
@@ -26,3 +26,16 @@ def _berichte_nie_in_den_echten_ordner(monkeypatch: pytest.MonkeyPatch, tmp_path
         return echt(config_dir) if config_dir is not None else ordner
 
     monkeypatch.setattr(report, "berichte_ordner", ersatz)
+
+    # Dasselbe für die Sicherung (ADR-0041): Ein Test, der einen ganzen Lauf
+    # durchspielt, darf keine Kopie in den geteilten Sicherungsordner legen.
+    echt_sicherung = sicherung.sicherung_ordner
+    sicherung_ziel = tmp_path / "sicherung-test"
+
+    def sicherung_ersatz(config_dir: Path | None = None) -> Path | None:
+        if config_dir is not None:
+            return echt_sicherung(config_dir)
+        sicherung_ziel.mkdir(exist_ok=True)
+        return sicherung_ziel
+
+    monkeypatch.setattr(sicherung, "sicherung_ordner", sicherung_ersatz)
