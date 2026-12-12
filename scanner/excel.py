@@ -26,6 +26,7 @@ and an .xlsx with neither opens without a security prompt anywhere.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -62,7 +63,15 @@ RAHMEN = Border(left=_DUENN, right=_DUENN, top=_DUENN, bottom=_DUENN)
 # field here would make the review history unusable for counting, which is what
 # `scanner entscheiden` reads back.
 ENTSCHEIDUNGEN = ["offen", "freigegeben", "abgelehnt", "zurueckgestellt", "ausnahme_freigegeben"]
-VERTRIEBSSTAENDE = ["", "kontaktiert", "gespraech", "opportunity", "gewonnen", "verloren"]
+VERTRIEBSSTAENDE = [
+    "",
+    "kontaktiert",
+    "gespraech",
+    "opportunity",
+    "gewonnen",
+    "verloren",
+    "abgeschlossen",
+]
 
 
 @dataclass(frozen=True)
@@ -112,28 +121,14 @@ KANDIDATEN_SPALTEN: tuple[Spalte, ...] = (
         "Ein eigener Arbeitsschritt bestimmt das, bevor irgendeine Ausschlussregel "
         "greift.,",
     ),
-    # Steht an dritter Stelle, weil `freeze_panes` auf D steht: Damit bleiben
-    # Rang, Unternehmen und diese Spalte beim Blättern nach rechts stehen.
+    # Die Spalte „Behalten“ stand hier bis zum 12.12.2026. Sie zeigte an, dass
+    # eine Zeile freigegeben ist. Seit ADR-0039 steht jede freigegebene Zeile im
+    # eigenen Blatt „In Arbeit“; das Blatt selbst sagt es, die Spalte wäre doppelt.
     #
-    # Bis zum 13.09.2026 war das die einzige Spalte, die das System LIEST — dort
-    # wurde angekreuzt, zu welcher Firma ein Name gesucht werden sollte. Seit
-    # ADR-0030 werden Namen für jede Zeile ermittelt, die Frage hat sich damit
-    # erledigt. Jetzt zeigt die Spalte an, WARUM eine Zeile noch da ist.
-    Spalte(
-        "Behalten",
-        12,
-        "mitte",
-        "„ja“ heißt: Diese Zeile steht hier, weil Sie sie in „Ihre Entscheidung“ auf "
-        "„freigegeben“ gesetzt haben. Sie bleibt dann in jeder weiteren Liste — auch "
-        "wenn zur selben Firma eine neuere Meldung dazukommt und auch wenn sie sonst "
-        "aus der Liste gefallen wäre. Ihre Notiz bleibt an ihr hängen. "
-        "Diese Spalte ist eine Anzeige, kein Eingabefeld: Gesteuert wird sie über "
-        "„Ihre Entscheidung“.",
-    ),
     # Direkt hinter dem Firmennamen und damit die erste Spalte, die beim
     # Blättern nach rechts wegwandert: Die Größe entscheidet mit, ob sich ein
-    # Anruf lohnt, gehört also nach vorn — aber `freeze_panes` steht auf D, und
-    # eine vierte festgehaltene Spalte nähme zu viel Breite.
+    # Anruf lohnt, gehört also nach vorn — aber `freeze_panes` steht auf C, und
+    # eine dritte festgehaltene Spalte nähme zu viel Breite.
     Spalte(
         "Kennzahlen",
         38,
@@ -268,8 +263,10 @@ KANDIDATEN_SPALTEN: tuple[Spalte, ...] = (
         20,
         "entscheidung",
         "Ihre Spalte. Auswahlmenü mit freigegeben, abgelehnt, zurückgestellt und "
-        "Ausnahme-Freigabe. Die Ausnahme hebt einen Fall wieder an, den eine harte "
-        "Regel ausgeschlossen hat — Abschnitt 8.1 sieht dieses Ventil ausdrücklich vor.,",
+        "Ausnahme-Freigabe. Beim nächsten Lauf wandert eine freigegebene Zeile ins Blatt "
+        "„In Arbeit“, eine abgelehnte ins Blatt „Aussortiert“, eine zurückgestellte ins "
+        "Blatt „Unklar“. Die Ausnahme hebt einen Fall wieder an, den eine harte Regel "
+        "ausgeschlossen hat — Abschnitt 8.1 sieht dieses Ventil ausdrücklich vor.",
     ),
     Spalte(
         "Grund",
@@ -285,11 +282,35 @@ KANDIDATEN_SPALTEN: tuple[Spalte, ...] = (
         "Stand im Vertrieb",
         19,
         "vertrieb",
-        "Ihre Spalte. Kontaktiert, Gespräch, Opportunity, gewonnen, verloren. Diese "
+        "Ihre Spalte. Kontaktiert, Gespräch, Opportunity, gewonnen, verloren, "
+        "abgeschlossen. „Abgeschlossen“ heißt: Der Fall ist abgehakt, ohne Auftrag und "
+        "ohne Absage, etwa weil niemand geantwortet hat. Bei „gewonnen“, „verloren“ und "
+        "„abgeschlossen“ wandert die Zeile beim nächsten Lauf ins Blatt „Archiv“. Diese "
         "Rückmeldungen sind die Grundlage, um die Gewichte später an echten Ergebnissen "
-        "zu eichen.,",
+        "zu eichen.",
+    ),
+    Spalte(
+        "Lead",
+        16,
+        "notiz",
+        "Ihre Spalte, freier Text: Wer bei Leadership Choices den Fall verantwortet.",
+    ),
+    Spalte(
+        "Nächster Schritt",
+        30,
+        "notiz",
+        "Ihre Spalte, freier Text: Was als Nächstes zu tun ist, am besten mit Datum, "
+        "etwa „Termin Januar vereinbaren“.",
     ),
     Spalte("Ihre Notiz", 30, "notiz", "Ihre Spalte, freier Text."),
+    Spalte(
+        "Verlauf",
+        34,
+        "lang",
+        "Was Sie zu diesem Fall bisher eingetragen haben, mit Datum: Entscheidung, Stand im "
+        "Vertrieb, Lead. Eine Anzeige, kein Eingabefeld — sie entsteht bei jedem Lauf aus "
+        "der Datenbank neu.",
+    ),
     # ------------------------------------------------------------------
     # Ab hier die Bewertungsdetails. Sie erklären den Rang und sind für
     # Rückfragen da — nicht für die tägliche Arbeit.
@@ -347,9 +368,11 @@ KANDIDATEN_SPALTEN: tuple[Spalte, ...] = (
         10,
         "zahl",
         "Die Nummer, unter der dieser Fund in der Datenbank steht. Sie verbindet Ihre "
-        "Eintragungen mit dem nächsten Bericht: Was Sie in „Ihre Entscheidung“, „Stand im "
-        "Vertrieb“ und „Ihre Notiz“ schreiben, steht nächste Woche wieder in derselben "
-        "Zeile. Sortieren und Filtern schadet nicht — die Nummer wandert mit ihrer Zeile. "
+        "Eintragungen mit dem nächsten Bericht: Was Sie in „Ihre Entscheidung“, „Grund“, "
+        "„Stand im Vertrieb“, „Lead“, „Nächster Schritt“ und „Ihre Notiz“ schreiben, steht "
+        "nächste Woche wieder in derselben Zeile — auch wenn der Fall inzwischen in einem "
+        "anderen Blatt steht. Sortieren und Filtern schadet nicht — die Nummer wandert mit "
+        "ihrer Zeile. "
         "Bitte nicht ändern oder löschen: Ohne sie geht die Eintragung dieser Zeile beim "
         "nächsten Lauf verloren.",
     ),
@@ -549,6 +572,9 @@ def schreibe_uebersicht(
     erste_datenzeile: int,
     offene_einheiten: int = 0,
     funde_gesamt: int = 0,
+    anzahl_in_arbeit: int = 0,
+    anzahl_archiv: int = 0,
+    entscheidungszaehler: Sequence[tuple[str, int]] = (),
 ) -> None:
     """The front page: what this is, what to do, and four live numbers.
 
@@ -653,26 +679,42 @@ def schreibe_uebersicht(
         # list, so they are counted here instead of listed there.
         ("geprüft, kein Anlass erkennbar", str(anzahl_ohne_anlass), GRAU),
     )
-    for versatz, (beschriftung, wert, farbe) in enumerate(kacheln):
-        spalte = 2 + versatz
-        kopf = ws.cell(6, spalte, beschriftung)
-        kopf.font = Font(name=SCHRIFT, size=10, color=GRAU_TEXT)
-        kopf.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
-        kopf.fill = PatternFill("solid", fgColor=farbe)
-        kopf.border = RAHMEN
-        zahl = ws.cell(7, spalte, wert if wert.startswith("=") else int(wert))
-        zahl.font = Font(name=SCHRIFT, size=28, bold=True, color=BLAU_DUNKEL)
-        zahl.alignment = Alignment(horizontal="center", vertical="center")
-        zahl.fill = PatternFill("solid", fgColor=farbe)
-        zahl.border = RAHMEN
-    ws.row_dimensions[6].height = 32
-    ws.row_dimensions[7].height = 46
+
+    def kachelzeile(kopfzeile: int, werte: Sequence[tuple[str, str, str]]) -> None:
+        for versatz, (beschriftung, wert, farbe) in enumerate(werte):
+            spalte = 2 + versatz
+            kopf = ws.cell(kopfzeile, spalte, beschriftung)
+            kopf.font = Font(name=SCHRIFT, size=10, color=GRAU_TEXT)
+            kopf.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+            kopf.fill = PatternFill("solid", fgColor=farbe)
+            kopf.border = RAHMEN
+            zahl = ws.cell(kopfzeile + 1, spalte, wert if wert.startswith("=") else int(wert))
+            zahl.font = Font(name=SCHRIFT, size=28, bold=True, color=BLAU_DUNKEL)
+            zahl.alignment = Alignment(horizontal="center", vertical="center")
+            zahl.fill = PatternFill("solid", fgColor=farbe)
+            zahl.border = RAHMEN
+        ws.row_dimensions[kopfzeile].height = 32
+        ws.row_dimensions[kopfzeile + 1].height = 46
+
+    kachelzeile(6, kacheln)
 
     # Nur die erste Kachel zählt über SUBTOTAL und folgt damit dem Filter; die
     # übrigen zählen über COUNTIF und tun es nicht. Der Satz sagt jetzt, was
     # zutrifft, statt es für drei Zahlen zu behaupten.
     ws.cell(8, 2, "Die erste Zahl folgt Ihrem Filter im Blatt „Kandidaten“.")
     ws.cell(8, 2).font = Font(name=SCHRIFT, size=9, italic=True, color=GRAU_TEXT)
+
+    # Second row: the state of the work rather than of this week's search
+    # (ADR-0039). How many cases are being worked on, how many are closed,
+    # and how the reader has decided so far, counted per case over all runs.
+    arbeitsstand: list[tuple[str, str, str]] = [
+        ("in Arbeit", str(anzahl_in_arbeit), GRUEN),
+        ("im Archiv", str(anzahl_archiv), GRAU),
+    ]
+    arbeitsstand += [(f"bisher {name}", str(zahl), GRAU) for name, zahl in entscheidungszaehler]
+    kachelzeile(10, arbeitsstand)
+    ws.cell(12, 2, "Die Entscheidungen zählen jeden Fall einmal, mit seiner letzten Entscheidung.")
+    ws.cell(12, 2).font = Font(name=SCHRIFT, size=9, italic=True, color=GRAU_TEXT)
 
     # -- Was ist das?
     abschnitte: list[tuple[str, list[str]]] = [
@@ -697,6 +739,13 @@ def schreibe_uebersicht(
                 "Über „Zum Artikel“ kommen Sie zur Originalquelle.",
                 "3. Tragen Sie in „Ihre Entscheidung“ ein, wie Sie mit dem Fall umgehen. "
                 "Die Spalte hat ein Auswahlmenü.",
+                "4. Beim nächsten Lauf wandert jeder Fall an seinen Platz: freigegebene ins "
+                "Blatt „In Arbeit“, abgelehnte nach „Aussortiert“. Im Blatt „In Arbeit“ "
+                "tragen Sie „Lead“, „Nächster Schritt“ und den „Stand im Vertrieb“ ein.",
+                "5. Steht der Vertrieb auf gewonnen, verloren oder abgeschlossen, wandert der "
+                "Fall ins „Archiv“. So bleibt „In Arbeit“ kurz.",
+                "6. Im Blatt „Aussortiert“ holen Sie einen Fall zurück, indem Sie in der "
+                "Spalte „Zurückholen“ „ja“ eintragen.",
             ],
         ),
         (
@@ -730,7 +779,7 @@ def schreibe_uebersicht(
         ),
     ]
 
-    zeile = 10
+    zeile = 14
     for titel, saetze in abschnitte:
         ws.cell(zeile, 2, titel)
         ws.cell(zeile, 2).font = Font(name=SCHRIFT, size=13, bold=True, color=BLAU_MITTEL)
@@ -779,15 +828,21 @@ def schreibe_kandidaten(
     *,
     teilergebnis: bool,
     gruende: list[str] | None = None,
+    hinweis: str | None = None,
+    tab_farbe: str = BLAU_MITTEL,
 ) -> None:
-    """The working sheet. Filterable, frozen, colour-scaled, with drop-downs.
+    """A working sheet. Filterable, frozen, colour-scaled, with drop-downs.
+
+    Writes "Kandidaten", "In Arbeit" and "Archiv" alike (ADR-0039): the same
+    columns on all three, so an entry can be made wherever the case stands and
+    the next run reads it back from any of them.
 
     `zeilen` must already be in KANDIDATEN_SPALTEN order — this function does
     no reordering, so a caller that gets it wrong produces a visibly wrong
     sheet rather than a subtly wrong one.
     """
     spaltenzahl = len(KANDIDATEN_SPALTEN)
-    _seiteneinrichtung(ws, tab_farbe=BLAU_MITTEL)
+    _seiteneinrichtung(ws, tab_farbe=tab_farbe)
 
     if teilergebnis:
         _warnbanner(
@@ -803,9 +858,10 @@ def schreibe_kandidaten(
 
     _titelzeile(
         ws,
-        "Sortiert nach Priorität — oben steht, was am ehesten lohnt. Jede Spalte lässt sich "
-        "über den Pfeil im Spaltenkopf filtern. Die Spalten „Ihre Entscheidung“, „Grund“ und „Ihre "
-        "Notiz“ sind für Sie da.",
+        hinweis
+        or "Neue Fälle, sortiert nach Priorität — oben steht, was am ehesten lohnt. Jede "
+        "Spalte lässt sich über den Pfeil im Spaltenkopf filtern. Die farbigen Spalten ab "
+        "„Ihre Entscheidung“ sind für Sie da.",
         spalten=spaltenzahl,
         zeile=hinweiszeile,
     )
@@ -835,7 +891,7 @@ def schreibe_kandidaten(
     # empty sheet that still behaves like a table reads as "nothing found",
     # while one without a header row reads as "something broke".
     ws.auto_filter.ref = f"A{kopfzeile}:{get_column_letter(spaltenzahl)}{max(letzte, kopfzeile)}"
-    ws.freeze_panes = f"D{erste}"
+    ws.freeze_panes = f"C{erste}"
 
     if letzte >= erste:
         _bedingte_formate(ws, erste, letzte)
@@ -963,8 +1019,13 @@ def schreibe_liste(
     breiten: list[int],
     tab_farbe: str,
     link_spalte: int | None = None,
+    eingabe_spalten: Sequence[int] = (),
 ) -> None:
-    """A plain, filterable list sheet with the same look as the main one."""
+    """A plain, filterable list sheet with the same look as the main one.
+
+    `eingabe_spalten` are columns the reader writes into: shaded like the
+    reader's columns on the work sheets, with a "ja" drop-down.
+    """
     _seiteneinrichtung(ws, tab_farbe=tab_farbe)
     _titelzeile(ws, einleitung, spalten=len(kopfzeilen))
     for index, (kopf, breite) in enumerate(zip(kopfzeilen, breiten, strict=True), start=1):
@@ -984,6 +1045,18 @@ def schreibe_liste(
             zelle.alignment = Alignment(vertical="top", wrap_text=True)
         if link_spalte is not None:
             _als_link(ws.cell(zeile, link_spalte))
+        for spalte in eingabe_spalten:
+            ws.cell(zeile, spalte).fill = PatternFill("solid", fgColor=BLAU_HELL)
+            ws.cell(zeile, spalte).alignment = Alignment(vertical="center", horizontal="center")
+
+    if eingabe_spalten and ws.max_row >= 3:
+        pruefung = DataValidation(
+            type="list", formula1='"ja"', allow_blank=True, showErrorMessage=False
+        )
+        ws.add_data_validation(pruefung)
+        for spalte in eingabe_spalten:
+            buchstabe = get_column_letter(spalte)
+            pruefung.add(f"{buchstabe}3:{buchstabe}{ws.max_row}")
 
     ws.auto_filter.ref = f"A2:{get_column_letter(len(kopfzeilen))}{max(ws.max_row, 2)}"
     ws.freeze_panes = "A3"

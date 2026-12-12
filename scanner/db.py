@@ -25,7 +25,8 @@ from pathlib import Path
 # function: the CREATE ... IF NOT EXISTS in SCHEMA above creates it on an
 # existing database too, and the version bump below records that it happened.
 # 13 adds `review_gruende` (ADR-0036) the same way.
-SCHEMA_VERSION = 13
+# 14 adds `report_eingaben` (ADR-0039) the same way.
+SCHEMA_VERSION = 14
 
 # Never hard-code an absolute path (HDS rule). The database lives beside the
 # package, in data/, which .gitignore excludes.
@@ -287,6 +288,25 @@ CREATE TABLE IF NOT EXISTS review_gruende (
 );
 CREATE INDEX IF NOT EXISTS idx_review_gruende_finding
     ON review_gruende(finding_id, id DESC);
+
+-- Free-text working fields from the workbook that steer the follow-up of a
+-- case: who leads it ("lead") and what comes next ("naechster_schritt"),
+-- ADR-0039. One table with a `feld` column rather than one table per field:
+-- neither field is counted or calibrated against, so they need no shape of
+-- their own, and a further working column needs no further table. Keyed on
+-- the finding and append-only like report_notizen; an empty `wert` means
+-- "cleared".
+CREATE TABLE IF NOT EXISTS report_eingaben (
+    id                  INTEGER PRIMARY KEY,
+    finding_id          INTEGER NOT NULL REFERENCES findings(id),
+    feld                TEXT NOT NULL,
+    wert                TEXT NOT NULL,
+    erfasst_von         TEXT NOT NULL,
+    erfasst_am          TEXT NOT NULL,
+    run_id              INTEGER REFERENCES runs(id)
+);
+CREATE INDEX IF NOT EXISTS idx_report_eingaben_finding
+    ON report_eingaben(finding_id, feld, id DESC);
 
 -- Generated wording is cached separately from the judgement. Re-exporting a
 -- report must not spend money again, and changing the wording prompt must not

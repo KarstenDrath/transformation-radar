@@ -148,8 +148,9 @@ uv run ruff check . && uv run ruff format --check . && uv run pyright && uv run 
    Der Aufhänger ist keine Rechtsfreigabe; für einen B2B-Telefonanruf gilt § 7 Abs. 2 Nr. 1 UWG,
    siehe `PRIVACY.md`.
    Seit ADR-0028 ist die Mappe zugleich **Eingabe**: `report` liest vor dem Schreiben die
-   zuletzt erzeugte Datei und übernimmt „Ihre Entscheidung", „Grund" (ADR-0036), „Stand im Vertrieb" und „Ihre
-   Notiz" in die Datenbank (`scanner/uebernahme.py`). Zugeordnet wird über die Spalte
+   zuletzt erzeugte Datei und übernimmt „Ihre Entscheidung", „Grund" (ADR-0036), „Stand im Vertrieb",
+   „Lead", „Nächster Schritt" und „Ihre Notiz" in die Datenbank (`scanner/uebernahme.py`), aus
+   jedem Blatt mit `Fund-Nr.` — jeder Fall steht in genau einem Blatt (ADR-0039). Zugeordnet wird über die Spalte
    `Fund-Nr.` — die `findings.id`, **nicht** die `assessments.id` und **nicht** den Rang.
    Geschrieben wird nur, was sich geändert hat: `review_decisions` ist die Eichgrundlage aus
    ADR-0012, und eine mehrfach gezählte Entscheidung verfälscht sie.
@@ -195,7 +196,7 @@ Alle in `docs/adr/`, Vorlage in `docs/adr/TEMPLATE.md`. Die tragenden:
 | [0028](docs/adr/ADR-0028-eintragungen-aus-der-excel-uebernehmen.md) | Eintragungen aus der Excel werden bei jedem Lauf übernommen |
 | [0029](docs/adr/ADR-0029-kennzahlen-aus-dem-artikeltext.md) | Kennzahlen zum Unternehmen aus dem Artikeltext, mit Belegpflicht |
 | [0030](docs/adr/ADR-0030-ansprechpartner-fuer-alle-kandidaten.md) | Ansprechpartner für alle Kandidaten, als Teil des Laufs — kehrt ADR-0007 um |
-| [0031](docs/adr/ADR-0031-freigegebene-zeilen-bleiben-in-der-liste.md) | Eine freigegebene Zeile bleibt in der Liste, sichtbar in der Spalte „Behalten" |
+| [0031](docs/adr/ADR-0031-freigegebene-zeilen-bleiben-in-der-liste.md) | Eine freigegebene Zeile bleibt in der Liste — abgelöst durch ADR-0039 |
 | [0032](docs/adr/ADR-0032-firmenwebsite-als-zweite-namensquelle.md) | Firmenwebsite als zweite Namensquelle, mit Rechtsprüfung je Domain |
 | [0033](docs/adr/ADR-0033-kennzahlen-aus-website-und-wikidata.md) | Kennzahlen: sieben Angaben, aus Artikel, Firmenwebsite und Wikidata, je mit Herkunft |
 | [0034](docs/adr/ADR-0034-nur-transformationsfaelle-und-mindestgroesse.md) | In die Liste nur Fälle mit Phase und ab Mindestgröße (500 MA / 400 Mio. €); der Rest steht im Blatt „Aussortiert“ |
@@ -203,6 +204,7 @@ Alle in `docs/adr/`, Vorlage in `docs/adr/TEMPLATE.md`. Die tragenden:
 | [0036](docs/adr/ADR-0036-grund-als-feste-kategorie.md) | Der Grund einer Entscheidung als feste Kategorie in eigener Tabelle — zählbar, ohne die Eichgrundlage doppelt zu zählen |
 | [0037](docs/adr/ADR-0037-szenario-firmenablehnung-eine-zeile-je-firma.md) | Spalte „Transformationsszenario“ (anstehend / abgeschlossen / gescheitert); Freigabe schlägt späteren Regelausschluss; Ablehnung „zu klein“, „Zielgruppe“, „bereits Kunde“ gilt für die Firma; eine Zeile je Firma; Anlass „sonstiges“ ohne Szenario |
 | [0038](docs/adr/ADR-0038-zitatpruefung-und-meldungen-ohne-firma.md) | Zitatprüfung liest Überschrift und Text und verzeiht Schreibweisen, nicht Umformulierungen; Meldungen ohne einzelne Firma stehen im Blatt „Aussortiert“ |
+| [0039](docs/adr/ADR-0039-arbeitsliste-in-arbeit-und-archiv.md) | Jeder Fall in genau einem Blatt: Kandidaten, „In Arbeit“ (freigegeben), „Archiv“ (gewonnen / verloren / abgeschlossen), Aussortiert mit Spalte „Zurückholen“; Spalten „Lead“, „Nächster Schritt“, „Verlauf“; „Behalten“ entfällt |
 
 Vollständige Liste inklusive der überholten: `ls docs/adr/`.
 
@@ -232,7 +234,7 @@ Befehlszeile. Vier Sätze wirst du regelmäßig hören:
 | „Starte den Lauf" | **In einem eigenen Fenster starten, nie direkt** — deine Befehle laufen höchstens zehn Minuten, ein Lauf braucht länger. Windows: `powershell -Command "Start-Process powershell -ArgumentList '-NoExit','-File','scripts\lauf-starten.ps1'"` — der Umweg über `powershell -Command` ist nötig, weil dein Werkzeug dort als Git-Bash laufen kann, das `Start-Process` nicht kennt. Der Bericht öffnet sich am Ende von selbst |
 | „Prüf mal diese Quelle" / „Können wir X dazunehmen" | Ablauf `quelle-pruefen` unter `.claude/skills/`. **Niemals eine Quelle aktiv schalten ohne die Rechtsprüfung** — auch nicht auf ausdrückliche Bitte |
 | „Warum steht bei Firma Y kein Name?" | In der Excel steht „kein Name im Artikeltext". Bei etwa zwei von drei Firmen ist das normal (14 von 20, gemessen 16.08.2026) — nicht als Fehler behandeln, die Meldung nennt schlicht niemanden |
-| „Bleiben meine Eintragungen erhalten?" | Ja, seit ADR-0028: „Ihre Entscheidung", „Grund", „Stand im Vertrieb" und „Ihre Notiz" werden beim nächsten Lauf aus der letzten Mappe übernommen. Bedingung: Datei gespeichert, geschlossen, Spalte `Fund-Nr.` unangetastet. Die Spalte „Behalten" gehört nicht dazu — sie ist eine Anzeige und zeigt an, dass „Ihre Entscheidung" auf „freigegeben" steht (ADR-0031) |
+| „Bleiben meine Eintragungen erhalten?" | Ja, seit ADR-0028: „Ihre Entscheidung", „Grund", „Stand im Vertrieb", „Lead", „Nächster Schritt" und „Ihre Notiz" werden beim nächsten Lauf aus der letzten Mappe übernommen, aus jedem Blatt mit `Fund-Nr.` (ADR-0039), dazu „Zurückholen" im Blatt „Aussortiert". Bedingung: Datei gespeichert, geschlossen, Spalte `Fund-Nr.` unangetastet. Die Spalte „Verlauf" ist eine Anzeige und wird nicht übernommen |
 | „Das kostet zu viel" | `max_kosten_usd` in `config/lauf.yaml` senken, oder `effort` in `config/modelle.yaml` von `high` auf `medium` (halbiert die Bewertungskosten, siehe `docs/kunde/UEBERGABE.md`) |
 
 **Drei Dinge, die im Betrieb anders wiegen als in der Entwicklung:**

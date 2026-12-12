@@ -25,7 +25,16 @@ from scanner.db import connect
 # section 8.1 of the customer spec: a candidate rejected by an exclusion
 # rule that a human pulls back in anyway.
 ALLOWED_DECISIONS = ("freigegeben", "abgelehnt", "zurueckgestellt", "ausnahme_freigegeben")
-ALLOWED_OUTCOMES = ("kontaktiert", "gespraech", "opportunity", "gewonnen", "verloren")
+ALLOWED_OUTCOMES = (
+    "kontaktiert",
+    "gespraech",
+    "opportunity",
+    "gewonnen",
+    "verloren",
+    # Worked through without a win or a loss: no interest, no answer, not
+    # pursued further. Moves the row to the "Archiv" sheet (ADR-0039).
+    "abgeschlossen",
+)
 
 
 class KaufmannsFehler(RuntimeError):

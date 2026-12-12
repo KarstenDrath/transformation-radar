@@ -60,8 +60,8 @@ def _seed(conn: Any, anzahl: int = 3) -> int:
     return int(run_id)
 
 
-def _blatt(pfad: Path) -> Any:
-    return load_workbook(pfad, data_only=False)["Kandidaten"]
+# The sheets a case can stand on and be written in (ADR-0039).
+ARBEITSBLAETTER = ("Kandidaten", "In Arbeit", "Archiv")
 
 
 def _spalten(ws: Any) -> tuple[int, dict[str, int]]:
@@ -73,29 +73,33 @@ def _spalten(ws: Any) -> tuple[int, dict[str, int]]:
 
 
 def _zeilen_nach_firma(pfad: Path) -> dict[str, dict[str, Any]]:
-    """{company: {column header: value}} — the sheet as the reader sees it."""
-    ws = _blatt(pfad)
-    kopfzeile, spalten = _spalten(ws)
+    """{company: {column header: value, "Blatt": sheet}} — as the reader sees it."""
+    wb = load_workbook(pfad, data_only=False)
     ergebnis: dict[str, dict[str, Any]] = {}
-    for zeile in range(kopfzeile + 1, ws.max_row + 1):
-        firma = str(ws.cell(zeile, spalten["Unternehmen"]).value or "").strip()
-        if firma:
-            ergebnis[firma] = {kopf: ws.cell(zeile, s).value for kopf, s in spalten.items()}
+    for name in ARBEITSBLAETTER:
+        ws = wb[name]
+        kopfzeile, spalten = _spalten(ws)
+        for zeile in range(kopfzeile + 1, ws.max_row + 1):
+            firma = str(ws.cell(zeile, spalten["Unternehmen"]).value or "").strip()
+            if firma:
+                ergebnis[firma] = {kopf: ws.cell(zeile, s).value for kopf, s in spalten.items()}
+                ergebnis[firma]["Blatt"] = name
     return ergebnis
 
 
 def _eintragen(pfad: Path, firma: str, eintraege: dict[str, str]) -> None:
     """Type into the reader's columns of one row, exactly as a human would."""
     wb = load_workbook(pfad)
-    ws = wb["Kandidaten"]
-    kopfzeile, spalten = _spalten(ws)
-    for zeile in range(kopfzeile + 1, ws.max_row + 1):
-        if str(ws.cell(zeile, spalten["Unternehmen"]).value or "").strip() == firma:
-            for kopf, wert in eintraege.items():
-                ws.cell(zeile, spalten[kopf], wert)
-            wb.save(pfad)
-            wb.close()
-            return
+    for name in ARBEITSBLAETTER:
+        ws = wb[name]
+        kopfzeile, spalten = _spalten(ws)
+        for zeile in range(kopfzeile + 1, ws.max_row + 1):
+            if str(ws.cell(zeile, spalten["Unternehmen"]).value or "").strip() == firma:
+                for kopf, wert in eintraege.items():
+                    ws.cell(zeile, spalten[kopf], wert)
+                wb.save(pfad)
+                wb.close()
+                return
     wb.close()
     raise AssertionError(f"Firma {firma} steht nicht im Blatt")
 
@@ -388,3 +392,97 @@ def test_ordner_ohne_bericht_ist_kein_fehler(tmp_path: Path) -> None:
     init_schema(conn)
 
     assert uebernahme.aus_vorherigem_bericht(conn, berichte_dir=tmp_path).datei is None
+
+
+# ------------------------------------------------------ Arbeitsliste (ADR-0039)
+
+
+def test_freigegebener_fall_wandert_nach_in_arbeit_und_behaelt_lead(tmp_path: Path) -> None:
+    conn = connect(tmp_path / "scanner.db")
+    init_schema(conn)
+    run_id = _seed(conn)
+    berichte = tmp_path / "berichte"
+
+    erster = report.run(conn, run_id, berichte_dir=berichte, claude_adapter=FakeAdapter())
+    assert _zeilen_nach_firma(erster)["Firma 1 GmbH"]["Blatt"] == "Kandidaten"
+    _eintragen(erster, "Firma 1 GmbH", {"Ihre Entscheidung": "freigegeben"})
+
+    zweiter = report.run(conn, run_id, berichte_dir=berichte, claude_adapter=FakeAdapter())
+    zeile = _zeilen_nach_firma(zweiter)["Firma 1 GmbH"]
+    assert zeile["Blatt"] == "In Arbeit"
+    # Eingetragen im Blatt „In Arbeit“ — gelesen wird jedes Blatt mit Fund-Nr.
+    _eintragen(
+        zweiter,
+        "Firma 1 GmbH",
+        {
+            "Lead": "Martin",
+            "Nächster Schritt": "Termin im Januar",
+            "Stand im Vertrieb": "kontaktiert",
+        },
+    )
+
+    dritter = report.run(conn, run_id, berichte_dir=berichte, claude_adapter=FakeAdapter())
+    zeile = _zeilen_nach_firma(dritter)["Firma 1 GmbH"]
+    assert zeile["Blatt"] == "In Arbeit"
+    assert zeile["Lead"] == "Martin"
+    assert zeile["Nächster Schritt"] == "Termin im Januar"
+    verlauf = str(zeile["Verlauf"])
+    assert "Entscheidung: freigegeben" in verlauf
+    assert "Vertrieb: kontaktiert" in verlauf
+    assert "Lead: Martin" in verlauf
+
+    # Unverändert gelesen, wird nichts doppelt geschrieben.
+    report.run(conn, run_id, berichte_dir=berichte, claude_adapter=FakeAdapter())
+    assert conn.execute("SELECT COUNT(*) FROM report_eingaben").fetchone()[0] == 2
+    assert conn.execute("SELECT COUNT(*) FROM review_decisions").fetchone()[0] == 1
+
+
+def test_abgeschlossener_fall_steht_im_archiv(tmp_path: Path) -> None:
+    conn = connect(tmp_path / "scanner.db")
+    init_schema(conn)
+    run_id = _seed(conn)
+    berichte = tmp_path / "berichte"
+
+    erster = report.run(conn, run_id, berichte_dir=berichte, claude_adapter=FakeAdapter())
+    _eintragen(
+        erster,
+        "Firma 2 GmbH",
+        {"Ihre Entscheidung": "freigegeben", "Stand im Vertrieb": "abgeschlossen"},
+    )
+    zweiter = report.run(conn, run_id, berichte_dir=berichte, claude_adapter=FakeAdapter())
+
+    zeilen = _zeilen_nach_firma(zweiter)
+    assert zeilen["Firma 2 GmbH"]["Blatt"] == "Archiv"
+    # Jeder Fall steht in genau einem Blatt.
+    wb = load_workbook(zweiter, data_only=False)
+    fundnummern = [
+        z[-1]
+        for name in ARBEITSBLAETTER
+        for z in wb[name].iter_rows(min_row=3, values_only=True)
+        if z[0] is not None
+    ]
+    assert len(fundnummern) == len(set(fundnummern))
+
+
+def test_zurueckholen_aus_aussortiert(tmp_path: Path) -> None:
+    conn = connect(tmp_path / "scanner.db")
+    init_schema(conn)
+    run_id = _seed(conn)
+    berichte = tmp_path / "berichte"
+
+    erster = report.run(conn, run_id, berichte_dir=berichte, claude_adapter=FakeAdapter())
+    _eintragen(erster, "Firma 0 GmbH", {"Ihre Entscheidung": "abgelehnt"})
+    zweiter = report.run(conn, run_id, berichte_dir=berichte, claude_adapter=FakeAdapter())
+    assert "Firma 0 GmbH" not in _zeilen_nach_firma(zweiter)
+
+    wb = load_workbook(zweiter)
+    ws = wb["Aussortiert"]
+    kopf = [str(z.value) for z in ws[2]]
+    for zeile in range(3, ws.max_row + 1):
+        if ws.cell(zeile, kopf.index("Firma") + 1).value == "Firma 0 GmbH":
+            ws.cell(zeile, kopf.index("Zurückholen") + 1, "ja")
+    wb.save(zweiter)
+    wb.close()
+
+    dritter = report.run(conn, run_id, berichte_dir=berichte, claude_adapter=FakeAdapter())
+    assert _zeilen_nach_firma(dritter)["Firma 0 GmbH"]["Blatt"] == "In Arbeit"

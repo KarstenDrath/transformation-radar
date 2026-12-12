@@ -50,6 +50,13 @@ SPALTE_ENTSCHEIDUNG = "Ihre Entscheidung"
 SPALTE_GRUND = "Grund"
 SPALTE_VERTRIEB = "Stand im Vertrieb"
 SPALTE_NOTIZ = "Ihre Notiz"
+# In the "Aussortiert" sheet: "ja" brings a case back into the work list
+# (ADR-0039).
+SPALTE_ZURUECKHOLEN = "Zurückholen"
+ZURUECKHOLEN_JA = frozenset({"ja", "x", "j", "yes"})
+
+# Free-text working fields, by column header -> key in `report_eingaben`.
+EINGABE_FELDER = {"Lead": "lead", "Nächster Schritt": "naechster_schritt"}
 
 # What the report writes into the decision column when no decision exists. Read
 # back it means "nothing said", not a decision of its own.
@@ -101,20 +108,23 @@ def _juengster_bericht(berichte_dir: Path) -> Path:
     return max(dateien)[2]
 
 
-def _kopfzeile_finden(ws: Any) -> int:
+def _kopfzeile_finden(ws: Any) -> int | None:
     """Row number of the header, located by its content rather than by position.
 
     The header sits in row 2 normally and in row 3 when the partial-result
     banner is present. Hard-coding either one means the command works until the
     first incomplete run and then silently reads the wrong row.
+
+    A header is a row carrying the key column anywhere, or "Rang" in the first
+    column -- the second so that a work sheet whose key column was deleted is
+    still recognised and reported rather than skipped in silence. None means
+    the sheet is not a list of cases (the overview, the legend).
     """
     for zeile in range(1, 6):
-        if str(ws.cell(zeile, 1).value or "").strip() == "Rang":
+        werte = [str(zelle.value or "").strip() for zelle in ws[zeile]]
+        if SPALTE_SCHLUESSEL in werte or (werte and werte[0] == "Rang"):
             return zeile
-    raise ExcelNichtLesbar(
-        "Im Blatt 'Kandidaten' wurde keine Kopfzeile mit 'Rang' gefunden. "
-        "Stammt die Datei aus diesem Programm?"
-    )
+    return None
 
 
 def _spalten_nach_kopf(ws: Any, kopfzeile: int) -> dict[str, int]:
@@ -134,13 +144,22 @@ class Uebernahme:
     vertriebsstaende: int = 0
     notizen: int = 0
     gruende: int = 0
+    eingaben: int = 0
+    zurueckgeholt: int = 0
     hinweise: tuple[str, ...] = field(default_factory=tuple)
 
     def als_satz(self) -> str:
         """One line for the run output, in the operator's language."""
         if self.datei is None:
             return "Übernahme: kein früherer Bericht gefunden — nichts zu übernehmen."
-        geaendert = self.entscheidungen + self.gruende + self.vertriebsstaende + self.notizen
+        geaendert = (
+            self.entscheidungen
+            + self.gruende
+            + self.vertriebsstaende
+            + self.notizen
+            + self.eingaben
+            + self.zurueckgeholt
+        )
         if geaendert == 0:
             # "Keine neuen Eintragungen" and "die Datei war nicht auswertbar" are
             # two different statements, and the second must not be printed as the
@@ -157,6 +176,10 @@ class Uebernahme:
             teile.append(f"{self.vertriebsstaende} Vertriebsstand/-stände")
         if self.notizen:
             teile.append(f"{self.notizen} Notiz(en)")
+        if self.eingaben:
+            teile.append(f"{self.eingaben} Angabe(n) zu Lead und nächstem Schritt")
+        if self.zurueckgeholt:
+            teile.append(f"{self.zurueckgeholt} zurückgeholte(r) Fall/Fälle")
         return f"Übernahme aus {self.datei.name}: {', '.join(teile)} übernommen."
 
 
@@ -234,6 +257,49 @@ def notiz_speichern(
     conn.commit()
 
 
+def aktuelle_eingabe(conn: sqlite3.Connection, finding_id: int, feld: str) -> str:
+    zeile = conn.execute(
+        """SELECT wert FROM report_eingaben WHERE finding_id = ? AND feld = ?
+           ORDER BY id DESC LIMIT 1""",
+        (finding_id, feld),
+    ).fetchone()
+    return str(zeile[0]) if zeile is not None else ""
+
+
+def eingabe_speichern(
+    conn: sqlite3.Connection,
+    finding_id: int,
+    feld: str,
+    wert: str,
+    erfasst_von: str,
+    *,
+    run_id: int | None = None,
+) -> None:
+    """Append one working-field value. An empty string means "cleared"."""
+    conn.execute(
+        """INSERT INTO report_eingaben (finding_id, feld, wert, erfasst_von, erfasst_am, run_id)
+           VALUES (?, ?, ?, ?, ?, ?)""",
+        (
+            finding_id,
+            feld,
+            wert,
+            erfasst_von,
+            datetime.now(UTC).isoformat(timespec="seconds"),
+            run_id,
+        ),
+    )
+    conn.commit()
+
+
+def _hat_inhaltsbewertung(conn: sqlite3.Connection, finding_id: int) -> bool:
+    zeile = conn.execute(
+        """SELECT 1 FROM assessments
+           WHERE finding_id = ? AND stufe IN ('classify', 'escalate') LIMIT 1""",
+        (finding_id,),
+    ).fetchone()
+    return zeile is not None
+
+
 def _text(zelle: Any) -> str:
     return str(zelle.value or "").strip()
 
@@ -298,104 +364,169 @@ def aus_vorherigem_bericht(
         )
 
     try:
-        if "Kandidaten" not in wb.sheetnames:
-            return Uebernahme(
-                datei=ziel,
-                hinweise=(f"In {ziel.name} gibt es kein Blatt 'Kandidaten'.",),
-            )
-        ws = wb["Kandidaten"]
-        try:
-            kopfzeile = _kopfzeile_finden(ws)
-        except ExcelNichtLesbar as fehler:
-            return Uebernahme(datei=ziel, hinweise=(str(fehler),))
-        spalten = _spalten_nach_kopf(ws, kopfzeile)
-
-        if SPALTE_SCHLUESSEL not in spalten:
-            return Uebernahme(
-                datei=ziel,
-                hinweise=(
-                    f"{ziel.name} stammt aus einer älteren Fassung und hat noch keine "
-                    f"Spalte '{SPALTE_SCHLUESSEL}'. Eintragungen daraus lassen sich keiner "
-                    "Zeile zuordnen und werden nicht übernommen. Ab diesem Bericht "
-                    "funktioniert es.",
-                ),
-            )
-
         lauf_cfg = lade_yaml("lauf.yaml", config_dir)
         erfasst_von = str(lauf_cfg.get("entschieden_von", "excel"))
         grund_liste = gruende.lade_gruende(config_dir)
+        zaehler = _Zaehler()
 
-        gelesen = 0
-        entscheidungen = 0
-        grund_anzahl = 0
-        vertriebsstaende = 0
-        notizen = 0
-
-        for zeile in range(kopfzeile + 1, ws.max_row + 1):
-            finding_id = _fundnummer(ws.cell(zeile, spalten[SPALTE_SCHLUESSEL]))
-            if finding_id is None:
+        # ADR-0039: a case stands on exactly one of several sheets --
+        # "Kandidaten", "In Arbeit", "Archiv", "Aussortiert" -- and the reader
+        # writes wherever it stands. Every sheet with a "Fund-Nr." column is
+        # read; which one a row came from does not matter, because the key is
+        # the finding, not the sheet.
+        blaetter_mit_schluessel = 0
+        for blatt in wb.sheetnames:
+            ws = wb[blatt]
+            kopfzeile = _kopfzeile_finden(ws)
+            if kopfzeile is None:
                 continue
-            gelesen += 1
-
-            bewertung_id = _neueste_bewertung(conn, finding_id)
-            if bewertung_id is None:
+            spalten = _spalten_nach_kopf(ws, kopfzeile)
+            if SPALTE_SCHLUESSEL not in spalten:
                 hinweise.append(
-                    f"Zeile {zeile}: Fund {finding_id} steht nicht in dieser Datenbank."
+                    f"Das Blatt '{blatt}' in {ziel.name} stammt aus einer älteren Fassung und "
+                    f"hat noch keine Spalte '{SPALTE_SCHLUESSEL}'. Eintragungen daraus lassen "
+                    "sich keiner Zeile zuordnen und werden nicht übernommen. Ab diesem "
+                    "Bericht funktioniert es."
                 )
                 continue
-
-            if SPALTE_ENTSCHEIDUNG in spalten:
-                entscheidungen += _uebernimm_entscheidung(
-                    conn,
-                    finding_id=finding_id,
-                    bewertung_id=bewertung_id,
-                    wert=_text(ws.cell(zeile, spalten[SPALTE_ENTSCHEIDUNG])),
-                    zeile=zeile,
-                    erfasst_von=erfasst_von,
-                    hinweise=hinweise,
-                )
-
-            if SPALTE_GRUND in spalten:
-                grund_anzahl += _uebernimm_grund(
-                    conn,
-                    finding_id=finding_id,
-                    wert=_text(ws.cell(zeile, spalten[SPALTE_GRUND])),
-                    zeile=zeile,
-                    erfasst_von=erfasst_von,
-                    run_id=run_id,
-                    grund_liste=grund_liste,
-                    hinweise=hinweise,
-                )
-
-            if SPALTE_VERTRIEB in spalten:
-                vertriebsstaende += _uebernimm_vertrieb(
-                    conn,
-                    finding_id=finding_id,
-                    bewertung_id=bewertung_id,
-                    wert=_text(ws.cell(zeile, spalten[SPALTE_VERTRIEB])),
-                    zeile=zeile,
-                    erfasst_von=erfasst_von,
-                    run_id=run_id,
-                    hinweise=hinweise,
-                )
-
-            if SPALTE_NOTIZ in spalten:
-                notiz = _text(ws.cell(zeile, spalten[SPALTE_NOTIZ]))
-                if notiz != _aktuelle_notiz(conn, finding_id):
-                    notiz_speichern(conn, finding_id, notiz, erfasst_von, run_id=run_id)
-                    notizen += 1
+            blaetter_mit_schluessel += 1
+            _blatt_uebernehmen(
+                conn,
+                ws,
+                blatt=blatt,
+                kopfzeile=kopfzeile,
+                spalten=spalten,
+                run_id=run_id,
+                erfasst_von=erfasst_von,
+                grund_liste=grund_liste,
+                zaehler=zaehler,
+                hinweise=hinweise,
+            )
+        if blaetter_mit_schluessel == 0 and not hinweise:
+            hinweise.append(f"In {ziel.name} gibt es kein Blatt mit der Spalte 'Fund-Nr.'.")
     finally:
         wb.close()
 
     return Uebernahme(
         datei=ziel,
-        zeilen=gelesen,
-        entscheidungen=entscheidungen,
-        vertriebsstaende=vertriebsstaende,
-        notizen=notizen,
-        gruende=grund_anzahl,
+        zeilen=zaehler.zeilen,
+        entscheidungen=zaehler.entscheidungen,
+        vertriebsstaende=zaehler.vertriebsstaende,
+        notizen=zaehler.notizen,
+        gruende=zaehler.gruende,
+        eingaben=zaehler.eingaben,
+        zurueckgeholt=zaehler.zurueckgeholt,
         hinweise=tuple(hinweise),
     )
+
+
+@dataclass
+class _Zaehler:
+    zeilen: int = 0
+    entscheidungen: int = 0
+    vertriebsstaende: int = 0
+    notizen: int = 0
+    gruende: int = 0
+    eingaben: int = 0
+    zurueckgeholt: int = 0
+    gesehen: set[int] = field(default_factory=set)
+
+
+def _blatt_uebernehmen(
+    conn: sqlite3.Connection,
+    ws: Any,
+    *,
+    blatt: str,
+    kopfzeile: int,
+    spalten: dict[str, int],
+    run_id: int | None,
+    erfasst_von: str,
+    grund_liste: tuple[gruende.Grund, ...],
+    zaehler: _Zaehler,
+    hinweise: list[str],
+) -> None:
+    for zeile in range(kopfzeile + 1, ws.max_row + 1):
+        finding_id = _fundnummer(ws.cell(zeile, spalten[SPALTE_SCHLUESSEL]))
+        if finding_id is None:
+            continue
+        ort = f"{blatt}, Zeile {zeile}"
+        # A row copied into a second sheet would be read twice, and the second
+        # copy would silently overwrite the first. The first one wins, and the
+        # copy is reported.
+        if finding_id in zaehler.gesehen:
+            hinweise.append(
+                f"{ort}: Fund {finding_id} steht mehrfach in der Mappe. Übernommen wurde nur "
+                "die erste Zeile."
+            )
+            continue
+        zaehler.gesehen.add(finding_id)
+        zaehler.zeilen += 1
+
+        bewertung_id = _neueste_bewertung(conn, finding_id)
+        if bewertung_id is None:
+            hinweise.append(f"{ort}: Fund {finding_id} steht nicht in dieser Datenbank.")
+            continue
+
+        def zelle(kopf: str, _zeile: int = zeile) -> str | None:
+            return _text(ws.cell(_zeile, spalten[kopf])) if kopf in spalten else None
+
+        if (wert := zelle(SPALTE_ENTSCHEIDUNG)) is not None:
+            zaehler.entscheidungen += _uebernimm_entscheidung(
+                conn,
+                finding_id=finding_id,
+                bewertung_id=bewertung_id,
+                wert=wert,
+                ort=ort,
+                erfasst_von=erfasst_von,
+                hinweise=hinweise,
+            )
+
+        if (wert := zelle(SPALTE_ZURUECKHOLEN)) is not None:
+            zaehler.zurueckgeholt += _uebernimm_zurueckholen(
+                conn,
+                finding_id=finding_id,
+                bewertung_id=bewertung_id,
+                wert=wert,
+                ort=ort,
+                erfasst_von=erfasst_von,
+                hinweise=hinweise,
+            )
+
+        if (wert := zelle(SPALTE_GRUND)) is not None:
+            zaehler.gruende += _uebernimm_grund(
+                conn,
+                finding_id=finding_id,
+                wert=wert,
+                ort=ort,
+                erfasst_von=erfasst_von,
+                run_id=run_id,
+                grund_liste=grund_liste,
+                hinweise=hinweise,
+            )
+
+        if (wert := zelle(SPALTE_VERTRIEB)) is not None:
+            zaehler.vertriebsstaende += _uebernimm_vertrieb(
+                conn,
+                finding_id=finding_id,
+                bewertung_id=bewertung_id,
+                wert=wert,
+                ort=ort,
+                erfasst_von=erfasst_von,
+                run_id=run_id,
+                hinweise=hinweise,
+            )
+
+        if (notiz := zelle(SPALTE_NOTIZ)) is not None and notiz != _aktuelle_notiz(
+            conn, finding_id
+        ):
+            notiz_speichern(conn, finding_id, notiz, erfasst_von, run_id=run_id)
+            zaehler.notizen += 1
+
+        for kopf, feld_name in EINGABE_FELDER.items():
+            wert = zelle(kopf)
+            if wert is not None and wert != aktuelle_eingabe(conn, finding_id, feld_name):
+                eingabe_speichern(conn, finding_id, feld_name, wert, erfasst_von, run_id=run_id)
+                zaehler.eingaben += 1
 
 
 def _uebernimm_entscheidung(
@@ -404,7 +535,7 @@ def _uebernimm_entscheidung(
     finding_id: int,
     bewertung_id: int,
     wert: str,
-    zeile: int,
+    ort: str,
     erfasst_von: str,
     hinweise: list[str],
 ) -> int:
@@ -417,14 +548,14 @@ def _uebernimm_entscheidung(
         # instead of being either performed or swallowed.
         if vorher:
             hinweise.append(
-                f"Zeile {zeile}: steht wieder auf '{KEINE_ENTSCHEIDUNG}', in der Datenbank "
+                f"{ort}: steht wieder auf '{KEINE_ENTSCHEIDUNG}', in der Datenbank "
                 f"steht '{vorher}'. Eine Entscheidung lässt sich nicht zurücknehmen — "
                 f"'{vorher}' bleibt bestehen."
             )
         return 0
     if wert not in ALLOWED_DECISIONS:
         hinweise.append(
-            f"Zeile {zeile}: '{wert}' ist keine gültige Entscheidung und wurde übergangen. "
+            f"{ort}: '{wert}' ist keine gültige Entscheidung und wurde übergangen. "
             f"Erlaubt sind: {', '.join(ALLOWED_DECISIONS)}."
         )
         return 0
@@ -433,7 +564,45 @@ def _uebernimm_entscheidung(
     try:
         entscheiden(conn, bewertung_id, wert, "aus der Excel-Datei übernommen", erfasst_von)
     except KaufmannsFehler as fehler:
-        hinweise.append(f"Zeile {zeile}: {fehler}")
+        hinweise.append(f"{ort}: {fehler}")
+        return 0
+    return 1
+
+
+def _uebernimm_zurueckholen(
+    conn: sqlite3.Connection,
+    *,
+    finding_id: int,
+    bewertung_id: int,
+    wert: str,
+    ort: str,
+    erfasst_von: str,
+    hinweise: list[str],
+) -> int:
+    """One cell of "Zurückholen" in the "Aussortiert" sheet (ADR-0039).
+
+    "ja" records a release. Which kind depends on why the case was out: a
+    case the content judgement never reached -- a hard rule stopped it --
+    needs the exception release from ADR-0013, anything else the ordinary
+    one. Returns 1 if a decision was written.
+    """
+    if not wert:
+        return 0
+    if wert.lower() not in ZURUECKHOLEN_JA:
+        hinweise.append(
+            f"{ort}: '{wert}' in „{SPALTE_ZURUECKHOLEN}“ wurde übergangen. "
+            "Zum Zurückholen „ja“ eintragen."
+        )
+        return 0
+    if _aktuelle_entscheidung(conn, finding_id) in {"freigegeben", "ausnahme_freigegeben"}:
+        return 0
+    entscheidung = (
+        "freigegeben" if _hat_inhaltsbewertung(conn, finding_id) else "ausnahme_freigegeben"
+    )
+    try:
+        entscheiden(conn, bewertung_id, entscheidung, "aus „Aussortiert“ zurückgeholt", erfasst_von)
+    except KaufmannsFehler as fehler:
+        hinweise.append(f"{ort}: {fehler}")
         return 0
     return 1
 
@@ -443,7 +612,7 @@ def _uebernimm_grund(
     *,
     finding_id: int,
     wert: str,
-    zeile: int,
+    ort: str,
     erfasst_von: str,
     run_id: int | None,
     grund_liste: tuple[gruende.Grund, ...],
@@ -459,7 +628,7 @@ def _uebernimm_grund(
         schluessel = gruende.als_schluessel(wert, grund_liste)
         if schluessel is None:
             hinweise.append(
-                f"Zeile {zeile}: '{wert}' steht nicht in der Liste der Gründe und wurde "
+                f"{ort}: '{wert}' steht nicht in der Liste der Gründe und wurde "
                 f"übergangen. Erlaubt sind: {', '.join(gruende.auswahl(grund_liste))}. "
                 "Freie Worte gehören in „Ihre Notiz“."
             )
@@ -478,7 +647,7 @@ def _uebernimm_vertrieb(
     finding_id: int,
     bewertung_id: int,
     wert: str,
-    zeile: int,
+    ort: str,
     erfasst_von: str,
     run_id: int | None,
     hinweise: list[str],
@@ -488,7 +657,7 @@ def _uebernimm_vertrieb(
         return 0
     if wert not in ALLOWED_OUTCOMES:
         hinweise.append(
-            f"Zeile {zeile}: '{wert}' ist kein gültiger Vertriebsstand und wurde übergangen. "
+            f"{ort}: '{wert}' ist kein gültiger Vertriebsstand und wurde übergangen. "
             f"Erlaubt sind: {', '.join(ALLOWED_OUTCOMES)}."
         )
         return 0
@@ -504,9 +673,15 @@ def _uebernimm_vertrieb(
             run_id=run_id,
         )
     except KaufmannsFehler as fehler:
-        hinweise.append(f"Zeile {zeile}: {fehler}")
+        hinweise.append(f"{ort}: {fehler}")
         return 0
     return 1
 
 
-__all__ = ["Uebernahme", "aus_vorherigem_bericht", "notiz_speichern"]
+__all__ = [
+    "Uebernahme",
+    "aktuelle_eingabe",
+    "aus_vorherigem_bericht",
+    "eingabe_speichern",
+    "notiz_speichern",
+]

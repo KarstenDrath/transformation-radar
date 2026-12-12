@@ -1,6 +1,7 @@
 # ADR-0031 — Eine freigegebene Zeile bleibt in der Liste
 
-- Status: Akzeptiert
+- Status: Abgelöst durch ADR-0039 (12.12.2026). Die Wirkung bleibt, freigegebene Zeilen stehen
+  jetzt im Blatt „In Arbeit“; die Spalte „Behalten“ entfällt.
 - Datum: 2026-09-13
 - Bezug: `scanner/report.py`, `scanner/excel.py`, `scanner/uebernahme.py`; baut auf ADR-0028
   und ADR-0013 auf

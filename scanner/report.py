@@ -114,6 +114,8 @@ AUFHAENGER_PROMPT_PATH = PROMPTS_DIR / "aufhaenger_v1.md"
 # looks like a coincidence rather than a contract.
 BLATT_UEBERSICHT = "Übersicht"
 BLATT_KANDIDATEN = "Kandidaten"
+BLATT_IN_ARBEIT = "In Arbeit"
+BLATT_ARCHIV = "Archiv"
 BLATT_AUSSORTIERT = "Aussortiert"
 BLATT_UNKLAR = "Unklar"
 BLATT_AENDERUNGEN = "Veränderungen"
@@ -123,8 +125,10 @@ BLATT_TECHNIK = "Technik"
 BLATTNAMEN = (
     BLATT_UEBERSICHT,
     BLATT_KANDIDATEN,
+    BLATT_IN_ARBEIT,
     BLATT_AUSSORTIERT,
     BLATT_UNKLAR,
+    BLATT_ARCHIV,
     BLATT_AENDERUNGEN,
     BLATT_QUELLEN,
     BLATT_LEGENDE,
@@ -412,7 +416,17 @@ assert len(KANDIDATEN_BREITEN) == len(KANDIDATEN_HEADER), (
     "KANDIDATEN_BREITEN und KANDIDATEN_HEADER muessen gleich lang sein"
 )
 
-AUSGESCHLOSSEN_HEADER = ["Nr.", "Firma", "Ausschlussgrund im Klartext", "Regel", "Quell-Link"]
+AUSGESCHLOSSEN_HEADER = [
+    "Nr.",
+    "Firma",
+    "Ausschlussgrund im Klartext",
+    "Regel",
+    "Quell-Link",
+    # ADR-0039: "ja" here brings the case back; "Fund-Nr." is the key the
+    # next run reads it by, as on the work sheets.
+    "Zurückholen",
+    "Fund-Nr.",
+]
 ZURUECKGESTELLT_HEADER = [
     "Nr.",
     "Firma",
@@ -573,7 +587,14 @@ SELECT a.id, a.finding_id, a.ergebnis, a.kategorie, a.konfidenz, a.begruendung,
        -- The reason behind the decision, as a stored key (ADR-0036).
        (SELECT rg.grund FROM review_gruende rg
         WHERE rg.finding_id = a.finding_id
-        ORDER BY rg.id DESC LIMIT 1) AS grund
+        ORDER BY rg.id DESC LIMIT 1) AS grund,
+       -- Who leads the case and what comes next (ADR-0039).
+       (SELECT re.wert FROM report_eingaben re
+        WHERE re.finding_id = a.finding_id AND re.feld = 'lead'
+        ORDER BY re.id DESC LIMIT 1) AS lead,
+       (SELECT re.wert FROM report_eingaben re
+        WHERE re.finding_id = a.finding_id AND re.feld = 'naechster_schritt'
+        ORDER BY re.id DESC LIMIT 1) AS naechster_schritt
 FROM assessments a
 JOIN (
     SELECT f.id AS finding_id,
@@ -695,9 +716,78 @@ KEIN_NAME_IM_TEXT = "kein Name im Artikeltext"
 KEINE_FIRMA_ZUGEORDNET = "Firma nicht eindeutig zugeordnet"
 
 
+# Vertriebsstände, mit denen ein Fall abgehakt ist. Die Zeile wandert dann ins
+# Blatt „Archiv“ und verlässt den Arbeitsvorrat (ADR-0039).
+ARCHIV_STAENDE = frozenset({"gewonnen", "verloren", "abgeschlossen"})
+
+
+def im_archiv(zeile: KandidatZeile) -> bool:
+    """Whether the reader has closed this case."""
+    return zeile.vertriebsstatus in ARCHIV_STAENDE
+
+
+def in_arbeit(zeile: KandidatZeile) -> bool:
+    """Whether the reader works on this case and has not closed it yet."""
+    return zeile.reviewstatus in BEHALTEN_ENTSCHEIDUNGEN and not im_archiv(zeile)
+
+
 def behalten(zeile: KandidatZeile) -> bool:
-    """Whether this row stays in the list because the reader decided so."""
-    return zeile.reviewstatus in BEHALTEN_ENTSCHEIDUNGEN
+    """Whether a reader's entry keeps this row whatever the filters say.
+
+    A released case, and a closed one: the archive is the trail of what was
+    done, and a filter that removed a closed case would erase that trail.
+    """
+    return zeile.reviewstatus in BEHALTEN_ENTSCHEIDUNGEN or im_archiv(zeile)
+
+
+def _datum_klartext(zeitpunkt: str | None) -> str:
+    """'2026-12-05T10:00:00+00:00' -> '05.12.2026'; anything else unchanged."""
+    text = str(zeitpunkt or "")
+    try:
+        return date.fromisoformat(text[:10]).strftime("%d.%m.%Y")
+    except ValueError:
+        return text
+
+
+def _eingaben_verlauf(conn: sqlite3.Connection, finding_id: int) -> str:
+    """The reader's own entries for one case, oldest first, one per line.
+
+    Built from the three append-only tables, so it costs no storage of its
+    own and cannot disagree with them. A value is listed only where it
+    changed: the read-back writes only changes, but the command line does
+    not, and a repeated "kontaktiert" says nothing.
+    """
+    eintraege: list[tuple[str, int, str]] = []
+    for zeile in conn.execute(
+        """SELECT rd.entschieden_am AS am, rd.id AS id, rd.entscheidung AS wert
+           FROM review_decisions rd JOIN assessments a ON a.id = rd.assessment_id
+           WHERE a.finding_id = ?""",
+        (finding_id,),
+    ):
+        eintraege.append((str(zeile["am"]), 0, f"Entscheidung: {zeile['wert']}"))
+    for zeile in conn.execute(
+        """SELECT so.erfasst_am AS am, so.outcome AS wert
+           FROM sales_outcomes so JOIN assessments a ON a.id = so.assessment_id
+           WHERE a.finding_id = ?""",
+        (finding_id,),
+    ):
+        eintraege.append((str(zeile["am"]), 1, f"Vertrieb: {zeile['wert']}"))
+    for zeile in conn.execute(
+        """SELECT erfasst_am AS am, wert FROM report_eingaben
+           WHERE finding_id = ? AND feld = 'lead'""",
+        (finding_id,),
+    ):
+        eintraege.append((str(zeile["am"]), 2, f"Lead: {zeile['wert'] or '(gelöscht)'}"))
+    eintraege.sort(key=lambda e: (e[0], e[1]))
+
+    zeilen: list[str] = []
+    letzter_text: dict[int, str] = {}
+    for am, art, text in eintraege:
+        if letzter_text.get(art) == text:
+            continue
+        letzter_text[art] = text
+        zeilen.append(f"{_datum_klartext(am)} {text}")
+    return "\n".join(zeilen)
 
 
 def firmenschluessel(name: str, fuellwoerter: list[str]) -> str:
@@ -740,6 +830,48 @@ def _funde_ohne_gegenstand(conn: sqlite3.Connection, finding_ids: list[int]) -> 
         finding_ids,
     ).fetchall()
     return {int(z[0]) for z in zeilen}
+
+
+def _mit_fundnummer(
+    conn: sqlite3.Connection, zeilen: list[tuple[Any, ...]]
+) -> list[tuple[Any, ...]]:
+    """Append an empty "Zurückholen" cell and the finding id to each excluded row.
+
+    The rows carry the assessment id, which changes with every new judgement;
+    the read-back needs the finding id, which does not (ADR-0028).
+    """
+    ids = [int(z[0]) for z in zeilen if isinstance(z[0], int)]
+    fund_von: dict[int, int] = {}
+    for start in range(0, len(ids), 500):
+        teil = ids[start : start + 500]
+        platzhalter = ",".join("?" for _ in teil)
+        for zeile in conn.execute(
+            f"SELECT id, finding_id FROM assessments WHERE id IN ({platzhalter})",  # noqa: S608
+            teil,
+        ):
+            fund_von[int(zeile[0])] = int(zeile[1])
+    return [(*z, "", fund_von.get(z[0], "")) for z in zeilen]
+
+
+def _entscheidungszaehler(conn: sqlite3.Connection) -> list[tuple[str, int]]:
+    """How many cases carry each decision, counting a case once by its latest one."""
+    zaehlung = dict.fromkeys(("freigegeben", "abgelehnt", "zurueckgestellt"), 0)
+    for zeile in conn.execute(
+        """
+        SELECT entscheidung FROM (
+            SELECT a.finding_id, rd.entscheidung,
+                   ROW_NUMBER() OVER (
+                       PARTITION BY a.finding_id
+                       ORDER BY rd.entschieden_am DESC, rd.id DESC
+                   ) AS nr
+            FROM review_decisions rd JOIN assessments a ON a.id = rd.assessment_id
+        ) WHERE nr = 1
+        """
+    ):
+        wert = "freigegeben" if zeile[0] == "ausnahme_freigegeben" else str(zeile[0])
+        if wert in zaehlung:
+            zaehlung[wert] += 1
+    return [("zurückgestellt" if k == "zurueckgestellt" else k, v) for k, v in zaehlung.items()]
 
 
 def _abgelehnte_firmen(
@@ -851,6 +983,11 @@ class KandidatZeile:
     # Für den Nachschlag der Firmen-Kennzahlen. Die Zahlen hängen an der Firma,
     # nicht am Fund — deshalb reicht die Fund-Nummer hier nicht.
     company_id: int | None = None
+    # Arbeitsfelder aus der Mappe (ADR-0039) und die datierte Spur der
+    # eigenen Eintragungen, fertig formatiert.
+    lead: str = ""
+    naechster_schritt: str = ""
+    eingaben_verlauf: str = ""
 
     def als_zeile(self) -> tuple[Any, ...]:
         """One row in exactly excel.KANDIDATEN_SPALTEN order.
@@ -869,11 +1006,6 @@ class KandidatZeile:
         return (
             self.rang,
             self.firma,
-            # Spalte „Behalten“ — abgeleitet aus „Ihre Entscheidung“, nicht
-            # selbst gespeichert und keine Eingabe. Ein eigenes Merkmal dafür
-            # wäre eine zweite Wahrheit über denselben Sachverhalt: Freigegeben
-            # IST der Grund, warum die Zeile bleibt (ADR-0031).
-            "ja" if behalten(self) else "",
             self.kennzahlen or kennzahlen.LEER_HINWEIS,
             excel.klartext(self.kategorie, excel.KATEGORIE_KLARTEXT),
             self.urteil,
@@ -895,7 +1027,10 @@ class KandidatZeile:
             self.reviewstatus or "offen",
             self.grund,
             self.vertriebsstatus,
+            self.lead,
+            self.naechster_schritt,
             self.notiz,
+            self.eingaben_verlauf,
             f"{_in_worten(self.passung, _ZIELGRUPPE_STUFEN)} ({belegte} von 6 belegt)",
             f"{_in_worten(self.signalstaerke, _SIGNAL_STUFEN)} "
             f"({round(self.signalstaerke * 5)} von 5 Merkmalen)",
@@ -3097,6 +3232,8 @@ def run(
                     reviewstatus=review_entscheidung or "",
                     vertriebsstatus=zeile["vertriebsstatus"] or "",
                     notiz=zeile["notiz"] or "",
+                    lead=zeile["lead"] or "",
+                    naechster_schritt=zeile["naechster_schritt"] or "",
                     grund=gruende.als_text(zeile["grund"] or "", grund_liste),
                     finding_id=int(zeile["finding_id"]),
                     company_id=(
@@ -3550,12 +3687,6 @@ def run(
             erstmals_gemeldete_firmen.add(int(quelle["company_id"]))
     kandidaten = kandidaten_mit_text
 
-    # Der Rang wird erst hier vergeben — nach Sortierung, Dublettenfilterung und
-    # Mindestgröße (ADR-0034), damit die Zählung keine Lücken hat.
-    # Er ist die Zahl, mit der im Gespräch gearbeitet wird: "Rang 3" ist eine
-    # Aussage, "0,514" ist ein Rechenwert.
-    kandidaten = [replace(k, rang=i) for i, k in enumerate(kandidaten, start=1)]
-
     # ADR-0030: Ansprechpartner für jede Zeile, die im Blatt landet -- hier und
     # nicht früher. Die Liste steht erst an dieser Stelle fest: sortiert,
     # entdoppelt, gefiltert, begrenzt, um zu kleine Firmen bereinigt. Eine
@@ -3597,6 +3728,25 @@ def run(
                     name = KEIN_NAME_IM_TEXT
             mit_namen.append(replace(kandidat, ansprechpartner=name, rolle=rolle))
         kandidaten = mit_namen
+
+    # ADR-0039: every case stands on exactly one sheet. New cases on
+    # "Kandidaten", released ones on "In Arbeit", closed ones in "Archiv".
+    # One sheet per case is what keeps the read-back unambiguous: an entry
+    # made in two copies of the same row could not be told apart.
+    kandidaten = [
+        replace(k, eingaben_verlauf=_eingaben_verlauf(conn, k.finding_id)) for k in kandidaten
+    ]
+    archiv_liste = [k for k in kandidaten if im_archiv(k)]
+    in_arbeit_liste = [k for k in kandidaten if in_arbeit(k)]
+    kandidaten = [k for k in kandidaten if not im_archiv(k) and not in_arbeit(k)]
+
+    # Der Rang wird erst hier vergeben — nach Sortierung, Dublettenfilterung,
+    # Mindestgröße (ADR-0034) und Aufteilung auf die Blätter, damit die Zählung
+    # je Blatt keine Lücken hat. Er ist die Zahl, mit der im Gespräch gearbeitet
+    # wird: "Rang 3" ist eine Aussage, "0,514" ist ein Rechenwert.
+    kandidaten = [replace(k, rang=i) for i, k in enumerate(kandidaten, start=1)]
+    in_arbeit_liste = [replace(k, rang=i) for i, k in enumerate(in_arbeit_liste, start=1)]
+    archiv_liste = [replace(k, rang=i) for i, k in enumerate(archiv_liste, start=1)]
 
     if lokale_aufhaenger_fehler and "status" in {
         row[1] for row in conn.execute("PRAGMA table_info(runs)")
@@ -3647,6 +3797,9 @@ def run(
             if k.urteil in (URTEIL_KLARTEXT["zielsignal"], URTEIL_KLARTEXT["ausnahme_freigegeben"])
         ),
         anzahl_neu=sum(1 for k in kandidaten if k.neu == "ja"),
+        anzahl_in_arbeit=len(in_arbeit_liste),
+        anzahl_archiv=len(archiv_liste),
+        entscheidungszaehler=_entscheidungszaehler(conn),
         anzahl_aussortiert=len(ausgeschlossen),
         anzahl_unklar=len(zurueckgestellt),
         geeicht=bool(scoring_cfg.get("geeicht", False)),
@@ -3665,20 +3818,35 @@ def run(
         gruende=gruende.auswahl(grund_liste),
     )
 
+    ws_in_arbeit = wb.create_sheet(BLATT_IN_ARBEIT)
+    excel.schreibe_kandidaten(
+        ws_in_arbeit,
+        [kandidat.als_zeile() for kandidat in in_arbeit_liste],
+        teilergebnis=teilergebnis,
+        gruende=gruende.auswahl(grund_liste),
+        hinweis=(
+            "Die Fälle, die Sie freigegeben haben. Tragen Sie „Lead“, „Nächster Schritt“ und "
+            "den „Stand im Vertrieb“ ein. Bei gewonnen, verloren oder abgeschlossen wandert "
+            "der Fall beim nächsten Lauf ins Blatt „Archiv“."
+        ),
+        tab_farbe="00B050",
+    )
+
     ws_ausgeschlossen = wb.create_sheet(BLATT_AUSSORTIERT)
     excel.schreibe_liste(
         ws_ausgeschlossen,
         einleitung=(
             f"{len(ausgeschlossen)} von {betriebsstatus.funde_gesamt} gesammelten Meldungen "
             "sind bewusst nicht in der Kandidatenliste — der Grund steht in Klartext dabei. "
-            "Nichts wird gelöscht: Wer einen Fall trotzdem verfolgen will, kann ihn "
-            "freigeben lassen. Ist die Liste kurz, hat schlicht wenig zugetroffen."
+            "Nichts wird gelöscht: Wer einen Fall trotzdem verfolgen will, trägt in "
+            "„Zurückholen“ „ja“ ein; beim nächsten Lauf steht er im Blatt „In Arbeit“."
         ),
         kopfzeilen=AUSGESCHLOSSEN_HEADER,
-        zeilen=ausgeschlossen,
-        breiten=[10, 34, 58, 40, 42],
+        zeilen=_mit_fundnummer(conn, ausgeschlossen),
+        breiten=[10, 34, 58, 40, 42, 14, 10],
         tab_farbe="C00000",
         link_spalte=5,
+        eingabe_spalten=(6,),
     )
 
     ws_zurueckgestellt = wb.create_sheet(BLATT_UNKLAR)
@@ -3695,6 +3863,20 @@ def run(
         breiten=[10, 32, 16, 46, 55, 48, 42],
         tab_farbe="BF9000",
         link_spalte=7,
+    )
+
+    ws_archiv = wb.create_sheet(BLATT_ARCHIV)
+    excel.schreibe_kandidaten(
+        ws_archiv,
+        [kandidat.als_zeile() for kandidat in archiv_liste],
+        teilergebnis=teilergebnis,
+        gruende=gruende.auswahl(grund_liste),
+        hinweis=(
+            "Abgeschlossene Fälle: gewonnen, verloren oder ohne Ergebnis abgehakt. Sie bleiben "
+            "hier nachlesbar. Wer einen Fall wieder aufnimmt, setzt „Stand im Vertrieb“ "
+            "zurück, etwa auf „gespraech“."
+        ),
+        tab_farbe="808080",
     )
 
     ws_aenderungen = wb.create_sheet(BLATT_AENDERUNGEN)

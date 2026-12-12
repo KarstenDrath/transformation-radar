@@ -129,12 +129,12 @@ uv run scanner report                         # Excel neu erzeugen
 ```
 
 > **Ihre Entscheidungen tragen Sie direkt in die Excel ein** — in die Spalten „Ihre
-> Entscheidung“, „Grund“, „Stand im Vertrieb“ und „Ihre Notiz“. Seit dem 25.08.2026 (ADR-0028) liest
-> jeder Lauf vor dem Schreiben die zuletzt erzeugte Mappe und übernimmt diese vier Spalten
-> in die Datenbank; der nächste Bericht zeigt sie wieder an. Drei Bedingungen: Die Datei ist
+> Entscheidung“, „Grund“, „Stand im Vertrieb“, „Lead“, „Nächster Schritt“ und „Ihre Notiz“.
+> Seit dem 25.08.2026 (ADR-0028) liest jeder Lauf vor dem Schreiben die zuletzt erzeugte Mappe
+> und übernimmt diese Spalten aus jedem Blatt, in dem der Fall steht, in die Datenbank; der nächste Bericht zeigt sie wieder an. Drei Bedingungen: Die Datei ist
 > **gespeichert und geschlossen**, sie liegt im Berichtsordner (siehe unten, „Berichte auf SharePoint“), und die Spalte
 > **„Fund-Nr.“** bleibt unangetastet — über sie wird jede Zeile zugeordnet, nicht über den
-> Rang, der sich bei jedem Lauf ändert. Die Spalte „Behalten“ ist nur eine Anzeige und wird
+> Rang, der sich bei jedem Lauf ändert. Die Spalte „Verlauf“ ist nur eine Anzeige und wird
 > nicht übernommen.
 >
 > Die Befehle `uv run scanner entscheiden` und `uv run scanner vertrieb` gibt es noch, sie
@@ -163,15 +163,28 @@ Bereits bewertete Meldungen werden nicht erneut bezahlt.
    Zeile** der Liste gesucht, nicht mehr nur für die obersten zehn.
 2. Die Datei öffnen und durchsehen.
 3. Bei den Fällen, die Sie weiterverfolgen wollen, in der Spalte **„Ihre
-   Entscheidung"** **„freigegeben"** auswählen. Diese Zeilen bleiben dann in
-   jeder weiteren Liste stehen, auch wenn zur selben Firma eine neuere Meldung
-   dazukommt. Sie erkennen sie an der Spalte **„Behalten"**.
+   Entscheidung"** **„freigegeben"** auswählen. Beim nächsten Lauf stehen sie im
+   Blatt **„In Arbeit“** und bleiben dort, auch wenn zur selben Firma eine neuere
+   Meldung dazukommt. Im Blatt „Kandidaten“ stehen dann nur noch neue Fälle.
    Bei **„abgelehnt"** und **„zurückgestellt"** in der Spalte **„Grund"** einen
    Grund aus dem Menü wählen, und zwar gleich mit: Eine abgelehnte Zeile steht
    in der nächsten Liste nicht mehr, sondern im Blatt „Aussortiert“, zusammen mit
    ihrem Grund.
-4. Datei **speichern und schließen**. Das ist wichtig — solange Excel sie
+4. Im Blatt **„In Arbeit“** tragen Sie **„Lead“** (wer den Fall führt),
+   **„Nächster Schritt“** und den **„Stand im Vertrieb“** ein. Steht der Stand
+   auf **gewonnen**, **verloren** oder **abgeschlossen** (abgehakt ohne Ergebnis),
+   wandert der Fall beim nächsten Lauf ins Blatt **„Archiv“**. So bleibt „In
+   Arbeit“ kurz.
+5. Einen Fall aus **„Aussortiert“** zurückholen: in der Spalte **„Zurückholen“**
+   „ja“ eintragen. Beim nächsten Lauf steht er in „In Arbeit“.
+6. Datei **speichern und schließen**. Das ist wichtig — solange Excel sie
    geöffnet hält, kann der nächste Lauf Ihre Eintragungen nicht lesen.
+
+Seit dem 12.12.2026 (ADR-0039) steht jeder Fall in genau einem Blatt: neu in
+„Kandidaten“, freigegeben in „In Arbeit“, abgeschlossen im „Archiv“, abgelehnt
+in „Aussortiert“, zurückgestellt in „Unklar“. Die Spalte **„Verlauf“** zeigt,
+was zu dem Fall bisher eingetragen wurde, mit Datum. Die Übersicht zählt, wie
+viele Fälle in Arbeit und im Archiv sind und wie Sie bisher entschieden haben.
 
 In der Spalte **„Ansprechpartner"** kann dreierlei stehen. Ein Name ohne Zusatz
 stammt aus der Meldung selbst. Ein Name mit **„(Firmenwebsite, Stand …)"** stammt
@@ -181,11 +194,12 @@ in der Meldung noch auf der Website. Hier müssen Sie selbst schauen.
 
 ### Ihre Eintragungen bleiben erhalten
 
-Vier Spalten der Arbeitsmappe gehören Ihnen: **„Ihre Entscheidung"**,
-**„Grund"**, **„Stand im Vertrieb"** und **„Ihre Notiz"**. Was Sie dort
+Sechs Spalten der Arbeitsmappe gehören Ihnen: **„Ihre Entscheidung"**,
+**„Grund"**, **„Stand im Vertrieb"**, **„Lead"**, **„Nächster Schritt"** und
+**„Ihre Notiz"**, dazu **„Zurückholen"** im Blatt „Aussortiert“. Was Sie dort
 hineinschreiben, steht im Bericht der nächsten Woche wieder da — in der Zeile
-derselben Firma, auch wenn diese inzwischen an einer ganz anderen Stelle der
-Liste steht.
+derselben Firma, auch wenn diese inzwischen an einer ganz anderen Stelle oder in
+einem anderen Blatt steht.
 
 **Warum es „Grund“ neben „Ihre Notiz“ gibt** (seit 05.12.2026, ADR-0036): In der
 Notiz heißt derselbe Grund jedes Mal etwas anders, etwa „Umfirmierung“, „nur
@@ -226,9 +240,8 @@ Stimmt etwas nicht — eine unbekannte Firma, ein Wort, das nicht ins Auswahlmen
 gehört —, sagt die nächste Zeile, welche Excel-Zeile gemeint ist und warum sie
 übergangen wurde. Der Bericht entsteht in jedem Fall.
 
-**Eine Ausnahme:** Die Spalte **„Behalten"** wird nicht übernommen, weil sie
-keine Eingabe ist. Sie zeigt nur an, dass Sie diese Zeile in „Ihre Entscheidung"
-auf „freigegeben" gesetzt haben — dort wird gesteuert, hier wird angezeigt.
+**Eine Ausnahme:** Die Spalte **„Verlauf"** wird nicht übernommen, weil sie
+keine Eingabe ist. Sie entsteht bei jedem Lauf neu aus der Datenbank.
 
 ### Berichte auf SharePoint
 

@@ -136,8 +136,10 @@ def test_report_is_formula_free_and_reexport_uses_cached_text(tmp_path: Path) ->
     assert workbook.sheetnames == [
         "Übersicht",
         "Kandidaten",
+        "In Arbeit",
         "Aussortiert",
         "Unklar",
+        "Archiv",
         "Veränderungen",
         "Quellen",
         "Legende",
@@ -157,25 +159,21 @@ def test_report_is_formula_free_and_reexport_uses_cached_text(tmp_path: Path) ->
     # (1) Für Laien: Spaltenköpfe sind Fragen und Klartext, keine Feldnamen.
     # Neu geordnet am 12.08.2026: Das Blatt gehört dem Vertrieb, nicht der
     # Rechnung. Vorne steht, was für den Anruf zählt.
-    # An dritter Stelle steht die Spalte, die den Zustand der Zeile zeigt. Die
-    # Position ist keine Geschmacksfrage: `freeze_panes` steht auf D, also
-    # bleiben genau die ersten drei Spalten beim Blättern nach rechts stehen.
-    # Seit ADR-0030 wird dort nicht mehr angekreuzt, ob ein Name gesucht werden
-    # soll -- Namen kommen für jede Zeile. Seit ADR-0031 steht dort „Behalten“.
-    # „Kennzahlen“ steht seit ADR-0029 an vierter Stelle, also unmittelbar
-    # hinter dem Namen und als erste Spalte, die beim Blättern wegwandert: Die
-    # Größe entscheidet mit, wen man anruft, eine vierte festgehaltene Spalte
-    # nähme aber zu viel Breite.
-    assert headers[:8] == [
+    # Die ersten zwei Spalten bleiben beim Blättern nach rechts stehen
+    # (`freeze_panes` auf C). Bis zum 12.12.2026 stand an dritter Stelle
+    # „Behalten“; seit ADR-0039 sagt das Blatt „In Arbeit“, was die Spalte
+    # sagte. „Kennzahlen“ ist die erste Spalte, die beim Blättern wegwandert:
+    # Die Größe entscheidet mit, wen man anruft.
+    assert headers[:7] == [
         "Rang",
         "Unternehmen",
-        "Behalten",
         "Kennzahlen",
         "Transformationsszenario",
         "Bewertung",
         "Was ist passiert?",
         "Erschienen",
     ]
+    assert "Behalten" not in headers
     assert "Ihre Entscheidung" in headers
     assert "Ihre Notiz" in headers
     assert headers[-1] == "Fund-Nr."
@@ -189,11 +187,9 @@ def test_report_is_formula_free_and_reexport_uses_cached_text(tmp_path: Path) ->
     # (2) Interaktiv: Filter über alle Spalten, fixierte Kopfzeile,
     # Auswahlmenü auf der Entscheidungsspalte, klickbarer Quell-Link.
     assert str(kandidaten.auto_filter.ref).startswith("A2:")
-    assert kandidaten.freeze_panes == "D3"
-    # Zwei seit ADR-0030: „Behalten“ ist eine Anzeige, kein Eingabefeld, und hat
-    # deshalb kein Auswahlmenü mehr. Übrig bleiben genau die Spalten, in die der
-    # Leser selbst schreibt.
-    # Entscheidung, Grund (ADR-0036), Stand im Vertrieb.
+    assert kandidaten.freeze_panes == "C3"
+    # Auswahlmenüs nur auf den Spalten, in die der Leser selbst schreibt und die
+    # feste Werte haben: Entscheidung, Grund (ADR-0036), Stand im Vertrieb.
     assert len(kandidaten.data_validations.dataValidation) == 3
     quell_zelle = kandidaten.cell(row=3, column=headers.index("Zum Artikel") + 1)
     assert quell_zelle.value == "Artikel öffnen"
@@ -275,8 +271,10 @@ def test_one_failed_starter_yields_visible_partial_report_and_continues(tmp_path
     assert workbook.sheetnames == [
         "Übersicht",
         "Kandidaten",
+        "In Arbeit",
         "Aussortiert",
         "Unklar",
+        "Archiv",
         "Veränderungen",
         "Quellen",
         "Legende",
@@ -431,8 +429,15 @@ def test_nur_faelle_mit_phase_und_ausreichender_groesse_in_der_liste(tmp_path: P
         z for z in blatt.iter_rows(min_row=kopfzeile + 1, values_only=True) if z[0] is not None
     ]
     firmen = {str(z[kopf.index("Unternehmen")]) for z in zeilen}
-    assert "Firma 0 GmbH" not in firmen
-    assert "Firma 1 GmbH" in firmen
+    # Freigegeben steht seit ADR-0039 im Blatt „In Arbeit“, nicht in der Liste.
+    in_arbeit = {
+        str(z[kopf.index("Unternehmen")])
+        for z in mappe["In Arbeit"].iter_rows(min_row=kopfzeile + 1, values_only=True)
+        if z[0] is not None
+    }
+    assert "Firma 0 GmbH" not in firmen | in_arbeit
+    assert "Firma 1 GmbH" in in_arbeit
+    assert "Firma 1 GmbH" not in firmen
     assert "Firma 2 GmbH" not in firmen
     assert "Firma 3 GmbH" in firmen
     # Die Ränge haben keine Lücke, obwohl Zeilen entfernt wurden.
@@ -571,15 +576,24 @@ def test_review_decisions_change_report_membership(tmp_path: Path) -> None:
         claude_adapter=FakeAdapter(),
     )
     exception_book = load_workbook(exception_path, data_only=False)
-    exception_sheet = exception_book["Kandidaten"]
+    # ADR-0039: the released case stands alone on "In Arbeit"; the demoted
+    # rest stays on "Kandidaten". Read in that order, the release must lead.
+    exception_sheet = exception_book["In Arbeit"]
     exception_headers = [cell.value for cell in exception_sheet[2]]
     rows = list(exception_sheet.iter_rows(min_row=3, values_only=True))
+    assert len(rows) == 1
+    rows += list(exception_book["Kandidaten"].iter_rows(min_row=3, values_only=True))
     # Since ADR-0023 the other findings are no longer dropped for carrying
     # 'kein_zielsignal' -- they rank last. The manual release must therefore
     # lead the list rather than be alone on it, which is the stronger claim:
     # it proves the multiplier actually orders the sheet.
     assert len(rows) > 1
-    assert rows[0][0] == exception_id
+    assert (
+        rows[0][exception_headers.index("Fund-Nr.")]
+        == exception_conn.execute(
+            "SELECT finding_id FROM assessments WHERE id = ?", (exception_id,)
+        ).fetchone()[0]
+    )
     assert rows[0][exception_headers.index("Ihre Entscheidung")] == "ausnahme_freigegeben"
     assert rows[0][exception_headers.index("Bewertung")] == "Von Hand freigegeben"
 
@@ -815,8 +829,10 @@ def test_existing_report_is_not_overwritten_and_new_file_is_valid(tmp_path: Path
     assert load_workbook(path, read_only=True).sheetnames == [
         "Übersicht",
         "Kandidaten",
+        "In Arbeit",
         "Aussortiert",
         "Unklar",
+        "Archiv",
         "Veränderungen",
         "Quellen",
         "Legende",
@@ -1188,28 +1204,23 @@ def test_an_approved_row_survives_a_newer_finding_of_the_same_company(tmp_path: 
         conn, run_id, berichte_dir=tmp_path / "behalten", claude_adapter=FakeAdapter()
     )
 
-    blatt = load_workbook(pfad, data_only=False)["Kandidaten"]
-    kopf = [zelle.value for zelle in blatt[2]]
-    spalte_firma = kopf.index("Unternehmen") + 1
-    spalte_behalten = kopf.index("Behalten") + 1
-    spalte_nummer = kopf.index("Fund-Nr.") + 1
-    zeilen = [
-        (
-            str(blatt.cell(z, spalte_firma).value or ""),
-            str(blatt.cell(z, spalte_behalten).value or ""),
-            int(str(blatt.cell(z, spalte_nummer).value or 0)),
-        )
-        for z in range(3, blatt.max_row + 1)
-    ]
+    mappe = load_workbook(pfad, data_only=False)
 
-    # Beide Meldungen der Firma stehen im Blatt, nicht nur die stärkere.
-    dieser_firma = [zeile for zeile in zeilen if zeile[0] == firma]
-    assert len(dieser_firma) == 2
-    assert {nummer for _, _, nummer in dieser_firma} == {alt_finding, neues_finding}
-    # Und man sieht, welche davon steht, weil sie freigegeben wurde.
-    behalten_spalte = {nummer: wert for _, wert, nummer in dieser_firma}
-    assert behalten_spalte[alt_finding] == "ja"
-    assert behalten_spalte[neues_finding] == ""
+    def fundnummern(blattname: str) -> set[int]:
+        blatt = mappe[blattname]
+        kopf = [zelle.value for zelle in blatt[2]]
+        spalte_firma = kopf.index("Unternehmen") + 1
+        spalte_nummer = kopf.index("Fund-Nr.") + 1
+        return {
+            int(str(blatt.cell(z, spalte_nummer).value or 0))
+            for z in range(3, blatt.max_row + 1)
+            if str(blatt.cell(z, spalte_firma).value or "") == firma
+        }
+
+    # Beide Meldungen der Firma stehen in der Mappe, nicht nur die stärkere:
+    # die freigegebene im Blatt „In Arbeit“ (ADR-0039), die neue in der Liste.
+    assert fundnummern("In Arbeit") == {alt_finding}
+    assert fundnummern("Kandidaten") == {neues_finding}
 
 
 def test_berichtsordner_aus_der_config(tmp_path: Path) -> None:
@@ -1231,15 +1242,18 @@ def test_berichtsordner_aus_der_config(tmp_path: Path) -> None:
 
 
 def _liste_und_aussortiert(pfad: Path) -> tuple[list[dict[str, Any]], str]:
+    """Rows of all three work sheets (ADR-0039), and the "Aussortiert" text."""
     mappe = load_workbook(pfad, data_only=False)
-    blatt = mappe["Kandidaten"]
-    kopfzeile = next(z for z in range(1, 6) if blatt.cell(z, 1).value == "Rang")
-    kopf = [str(zelle.value) for zelle in blatt[kopfzeile]]
-    zeilen: list[dict[str, Any]] = [
-        dict(zip(kopf, z, strict=False))
-        for z in blatt.iter_rows(min_row=kopfzeile + 1, values_only=True)
-        if z[0] is not None
-    ]
+    zeilen: list[dict[str, Any]] = []
+    for name in ("Kandidaten", "In Arbeit", "Archiv"):
+        blatt = mappe[name]
+        kopfzeile = next(z for z in range(1, 6) if blatt.cell(z, 1).value == "Rang")
+        kopf = [str(zelle.value) for zelle in blatt[kopfzeile]]
+        zeilen += [
+            dict(zip(kopf, z, strict=False))
+            for z in blatt.iter_rows(min_row=kopfzeile + 1, values_only=True)
+            if z[0] is not None
+        ]
     aussortiert = " ".join(
         str(zelle or "") for z in mappe["Aussortiert"].iter_rows(values_only=True) for zelle in z
     )

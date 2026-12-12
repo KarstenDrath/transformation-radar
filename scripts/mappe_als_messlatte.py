@@ -97,15 +97,24 @@ class Fall:
 
 
 def _mappe_lesen(pfad: Path) -> list[dict[str, Any]]:
-    blatt = load_workbook(pfad, read_only=True, data_only=True)["Kandidaten"]
-    zeilen = list(blatt.iter_rows(values_only=True))
-    kopf_index = next(i for i, z in enumerate(zeilen[:6]) if z and z[0] == "Rang")
-    kopf = [str(k or "") for k in zeilen[kopf_index]]
-    return [
-        dict(zip(kopf, z, strict=False))
-        for z in zeilen[kopf_index + 1 :]
-        if z and z[0] is not None and z[kopf.index("Fund-Nr.")] is not None
-    ]
+    """Rows of every work sheet. Since ADR-0039 a released case stands on "In
+    Arbeit" or "Archiv" instead of carrying "Behalten = ja" on "Kandidaten";
+    older workbooks have only the one sheet and the column."""
+    mappe = load_workbook(pfad, read_only=True, data_only=True)
+    ergebnis: list[dict[str, Any]] = []
+    for name in ("Kandidaten", "In Arbeit", "Archiv"):
+        if name not in mappe.sheetnames:
+            continue
+        zeilen = list(mappe[name].iter_rows(values_only=True))
+        kopf_index = next(i for i, z in enumerate(zeilen[:6]) if z and z[0] == "Rang")
+        kopf = [str(k or "") for k in zeilen[kopf_index]]
+        for z in zeilen[kopf_index + 1 :]:
+            if z and z[0] is not None and z[kopf.index("Fund-Nr.")] is not None:
+                zeile = dict(zip(kopf, z, strict=False))
+                if name != "Kandidaten":
+                    zeile["Behalten"] = "ja"
+                ergebnis.append(zeile)
+    return ergebnis
 
 
 def _faelle(conn: sqlite3.Connection, zeilen: list[dict[str, Any]]) -> list[Fall]:
