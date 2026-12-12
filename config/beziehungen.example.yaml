@@ -1,0 +1,16 @@
+# Unternehmen, mit denen Leadership Choices bereits arbeitet oder im Gespräch
+# ist (ADR-0040). Vorlage — die echte Liste heißt `beziehungen.yaml`, liegt im
+# selben Ordner und wird von Git ignoriert: Eine Kundenliste ist Kundendatum
+# und gehört nicht ins Repository.
+#
+# Wirkung: In der Mappe steht in der Spalte „Beziehung LC“ der Text unter
+# `beziehung`. Nichts wird deshalb aussortiert oder anders gerechnet.
+#
+# Abgleich über den Firmennamen ohne Rechtsform. „Nordwerk“ trifft
+# „Nordwerk AG“ und „Nordwerk Anlagenbau“. Andere Schreibweisen unter
+# `auch`.
+
+beziehungen:
+  - name: Beispiel AG
+    auch: [Beispiel-Gruppe]
+    beziehung: Bestandskunde

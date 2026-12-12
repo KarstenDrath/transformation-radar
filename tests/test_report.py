@@ -164,9 +164,10 @@ def test_report_is_formula_free_and_reexport_uses_cached_text(tmp_path: Path) ->
     # „Behalten“; seit ADR-0039 sagt das Blatt „In Arbeit“, was die Spalte
     # sagte. „Kennzahlen“ ist die erste Spalte, die beim Blättern wegwandert:
     # Die Größe entscheidet mit, wen man anruft.
-    assert headers[:7] == [
+    assert headers[:8] == [
         "Rang",
         "Unternehmen",
+        "Beziehung LC",
         "Kennzahlen",
         "Transformationsszenario",
         "Bewertung",

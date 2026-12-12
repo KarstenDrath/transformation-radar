@@ -121,6 +121,14 @@ KANDIDATEN_SPALTEN: tuple[Spalte, ...] = (
         "Ein eigener Arbeitsschritt bestimmt das, bevor irgendeine Ausschlussregel "
         "greift.,",
     ),
+    Spalte(
+        "Beziehung LC",
+        16,
+        "text",
+        "Ob Leadership Choices mit diesem Unternehmen bereits arbeitet oder im Gespräch ist, "
+        "laut der Liste in config/beziehungen.yaml. Leer heißt: nicht auf der Liste. Eine "
+        "bestehende Beziehung ist der beste Anlass für einen Anruf — der Kontakt ist schon da.",
+    ),
     # Die Spalte „Behalten“ stand hier bis zum 12.12.2026. Sie zeigte an, dass
     # eine Zeile freigegeben ist. Seit ADR-0039 steht jede freigegebene Zeile im
     # eigenen Blatt „In Arbeit“; das Blatt selbst sagt es, die Spalte wäre doppelt.

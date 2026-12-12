@@ -486,3 +486,23 @@ def test_zurueckholen_aus_aussortiert(tmp_path: Path) -> None:
 
     dritter = report.run(conn, run_id, berichte_dir=berichte, claude_adapter=FakeAdapter())
     assert _zeilen_nach_firma(dritter)["Firma 0 GmbH"]["Blatt"] == "In Arbeit"
+
+
+def test_beziehung_steht_in_der_mappe(tmp_path: Path, monkeypatch: Any) -> None:
+    """ADR-0040: a listed company carries its relationship text."""
+    from scanner import beziehungen
+
+    liste = tmp_path / "liste"
+    liste.mkdir()
+    (liste / beziehungen.DATEINAME).write_text(
+        "beziehungen:\n  - name: Firma 1\n    beziehung: Bestandskunde\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(beziehungen, "CONFIG_DIR", liste)
+    conn = connect(tmp_path / "scanner.db")
+    init_schema(conn)
+    run_id = _seed(conn)
+
+    pfad = report.run(conn, run_id, berichte_dir=tmp_path / "b", claude_adapter=FakeAdapter())
+    zeilen = _zeilen_nach_firma(pfad)
+    assert zeilen["Firma 1 GmbH"]["Beziehung LC"] == "Bestandskunde"
+    assert zeilen["Firma 0 GmbH"]["Beziehung LC"] in (None, "")

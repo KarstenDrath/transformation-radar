@@ -39,6 +39,9 @@ gruende:
     gilt_fuer_firma: true
   - schluessel: bereits_kunde
     text: bereits Kunde
-    gilt_fuer_firma: true
+    # Seit 12.12.2026 (ADR-0040) nur für die eine Meldung, nicht mehr für die
+    # Firma: Eine bestehende Beziehung ist der beste Anlass für einen Anruf, kein
+    # Grund, die nächste Meldung zu verstecken. Bis dahin nie verwendet.
+    gilt_fuer_firma: false
   - schluessel: sonstiges
     text: Sonstiges # (1)

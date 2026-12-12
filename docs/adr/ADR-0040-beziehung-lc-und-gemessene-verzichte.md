@@ -1,0 +1,76 @@
+# ADR-0040 — Spalte „Beziehung LC“; drei Vorschläge nach Messung nicht gebaut
+
+- Status: Akzeptiert
+- Datum: 2026-12-12
+- Bezug: ändert ADR-0037 (Ablehnung „bereits Kunde“ gilt nicht mehr für die Firma); ergänzt
+  ADR-0034 (Mindestgröße) und ADR-0024 (Branchen); Code `scanner/beziehungen.py`,
+  `scanner/report.py`, `scanner/excel.py`; Konfiguration `config/beziehungen.yaml` (von Git
+  ignoriert), `config/beziehungen.example.yaml`, `config/ablehnungsgruende.yaml`
+
+## Kontext
+
+**Im Klartext: Aus dem Feedback vom 08.12.2026 und dem Termin vom 11.12.2026 standen vier
+Vorschläge zur Trefferqualität im Raum. Gemessen an den bisherigen Entscheidungen trägt nur einer.**
+
+Gemessen am 12.12.2026 an 156 Funden mit einer Entscheidung (15 freigegeben, 141 abgelehnt),
+jeweils mit der letzten Entscheidung und dem letzten Grund, nur lesend:
+
+1. **Bestehende Beziehungen.** Im Termin wurden fünf Firmen mit bestehender Beziehung genannt und zwei,
+   mit denen LC im Gespräch ist. Die Namen stehen nur in der lokalen Liste (siehe unten).
+   Sechs dieser sieben Firmen haben Meldungen in der Datenbank. Der Ablehnungsgrund „bereits
+   Kunde“ hätte nach ADR-0037 jede weitere Meldung dieser Firmen aussortiert; verwendet wurde er
+   nie.
+2. **Unbekannte Größe nach „Unklar“.** 112 der 156 Fälle haben keine belegte Größe. Darunter sind
+   5 der 15 Freigaben (PFERD Tools, Böllhoff, Rewe To Go, Luther und eine weitere).
+3. **Führungswechsel nur für CEO, Vorsitz und Personalvorstand.** Unter den 7 freigegebenen
+   Führungswechseln betreffen 3 einen CFO oder COO (PFERD Tools, Hengst Filtration, Aldi Nord),
+   einer eine Bereichsleitung (Luther). Abgelehnt wurden 26 Wechsel an der Spitze.
+4. **Negativliste für Branchen und Blatt „Nach Branche“.** 42 der 156 Fälle haben eine
+   Branchenangabe, als Freitext („Filtrationsspezialisten“, „Discounter“). Keine Branche kommt
+   mehr als dreimal vor. Abgelehnt wurde wegen Größe (44), fehlendem Anlass (34) und Formalie
+   (21), nicht wegen Branche.
+
+## Entscheidung
+
+1. **Neue Spalte „Beziehung LC“** direkt hinter „Unternehmen“ in allen drei Arbeitsblättern. Sie
+   zeigt den Text aus `config/beziehungen.yaml`, etwa „bestehende Beziehung“ oder „im Gespräch“.
+   Abgeglichen wird über den Firmennamen ohne Rechtsform und Füllwörter, genau oder über die
+   führenden Wörter: „Nordwerk“ trifft „Nordwerk-Gruppe“, nicht „Nord Bank“. An der
+   Rangfolge und an den Filtern ändert die Spalte nichts. Ein Gewicht dafür wäre ungemessen.
+2. **Die Liste liegt in einer Datei, die Git ignoriert.** Eine Kundenliste ist Kundendatum und
+   gehört nach Projektregel 7 nicht ins Repository. Im Repository liegt nur die Vorlage
+   `beziehungen.example.yaml`. Fehlt die Datei, bleibt die Spalte leer. Die erste Fassung
+   enthält die sieben Firmen aus dem Termin und ist ausdrücklich unvollständig.
+3. **Der Grund „bereits Kunde“ gilt nur noch für die einzelne Meldung**, nicht mehr für die Firma.
+   Eine bestehende Beziehung ist ein Anlass zum Anruf, kein Grund, die nächste Meldung zu
+   verstecken.
+4. **Nicht gebaut:** unbekannte Größe nach „Unklar“ (Punkt 2 oben, ein Drittel der Leads ginge
+   aus der Liste), Führungswechsel nur an der Spitze (Punkt 3, mehr als die Hälfte der
+   freigegebenen Wechsel ginge verloren), Branchen-Negativliste und Blatt „Nach Branche“
+   (Punkt 4, keine Datengrundlage).
+
+## Konsequenzen
+
+**Positiv:**
+
+- Fälle bei Firmen mit Beziehung sind sofort erkennbar und lassen sich filtern.
+- Kein Lead geht durch eine Regel verloren, die an den eigenen Entscheidungen scheitert.
+
+**Negativ / Tradeoff:**
+
+- Die Liste wird von Hand gepflegt. Eine Anbindung an ein CRM ist in v1 ausdrücklich nicht
+  vorgesehen.
+- Die Fälle, die das Feedback mit Punkt 2 treffen wollte (etwa Stadtparfümerie Pieper), bleiben
+  in der Liste, solange ihre Größe unbekannt ist. Der wirksamere Hebel ist eine bessere
+  Trefferquote bei den Kennzahlen: Heute hat nur gut ein Viertel der entschiedenen Fälle eine
+  belegte Größe.
+- Ohne Branchenangabe in fester Form sind Branchenkampagnen aus dem Radar heraus nicht möglich.
+  Voraussetzung wäre eine Zuordnung zu einer festen Branchenliste, etwa den 19 Werten aus
+  ADR-0024.
+
+## Geprüft
+
+- Die Liste gegen alle Firmennamen der Datenbank abgeglichen: genau 7 Treffer zu sechs der
+  sieben Firmen, alle gemeint, keiner falsch. Die siebte Firma kommt in der Datenbank nicht
+  vor.
+- 276 Tests grün, darunter fünf neue zum Abgleich und zur Spalte in der Mappe.

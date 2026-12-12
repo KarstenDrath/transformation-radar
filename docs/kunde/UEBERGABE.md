@@ -210,11 +210,18 @@ Notiz schreiben. Die Liste der Gründe steht in `config/ablehnungsgruende.yaml`
 und lässt sich dort ändern.
 
 **Manche Gründe gelten für die ganze Firma** (seit 05.12.2026, ADR-0037): Lehnen
-Sie einen Fall als „zu klein“, „Zielgruppe ausgeschlossen“ oder „bereits Kunde“
+Sie einen Fall als „zu klein“ oder „Zielgruppe ausgeschlossen“
 ab, kommt auch die nächste Meldung zu dieser Firma nicht mehr in die Liste. Sie
 steht dann im Blatt „Aussortiert“ mit einem Verweis auf Ihre Ablehnung. Alle
-anderen Gründe, etwa „kein echter Anlass“ oder „Insolvenz“, gelten nur für die
-eine Meldung. Wollen Sie eine Firma doch wieder sehen, geben Sie die neue Meldung
+anderen Gründe, etwa „kein echter Anlass“, „Insolvenz“ oder „bereits Kunde“,
+gelten nur für die eine Meldung.
+
+**Spalte „Beziehung LC“** (seit 12.12.2026, ADR-0040): Steht hier „bestehende
+Beziehung“ oder „im Gespräch“, arbeitet Leadership Choices mit dieser Firma
+schon. Die Liste dieser Firmen steht in `config/beziehungen.yaml`. Sie liegt nur
+auf diesem Rechner und nicht im Repository, weil sie Kundendaten enthält.
+Ergänzen: Claude sagen „Nimm Firma X in die Beziehungen auf“. An Rang und
+Aussortieren ändert die Spalte nichts. Wollen Sie eine Firma doch wieder sehen, geben Sie die neue Meldung
 frei.
 
 Das passiert von selbst. Jeder Lauf liest zuerst die zuletzt erzeugte Mappe und

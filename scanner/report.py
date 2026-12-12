@@ -57,7 +57,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.properties import PageSetupProperties
 from openpyxl.worksheet.worksheet import Worksheet
 
-from scanner import classify, enrich, excel, groesse, gruende, kennzahlen, loeschen
+from scanner import beziehungen, classify, enrich, excel, groesse, gruende, kennzahlen, loeschen
 from scanner.anhaeufung import STATUS_NEU, effektiver_zustand, firma_gemeldet
 from scanner.claude import (
     BudgetUeberschritten,
@@ -988,6 +988,8 @@ class KandidatZeile:
     lead: str = ""
     naechster_schritt: str = ""
     eingaben_verlauf: str = ""
+    # Bestehende Beziehung von Leadership Choices zu der Firma (ADR-0040).
+    beziehung: str = ""
 
     def als_zeile(self) -> tuple[Any, ...]:
         """One row in exactly excel.KANDIDATEN_SPALTEN order.
@@ -1006,6 +1008,7 @@ class KandidatZeile:
         return (
             self.rang,
             self.firma,
+            self.beziehung,
             self.kennzahlen or kennzahlen.LEER_HINWEIS,
             excel.klartext(self.kategorie, excel.KATEGORIE_KLARTEXT),
             self.urteil,
@@ -3733,8 +3736,16 @@ def run(
     # "Kandidaten", released ones on "In Arbeit", closed ones in "Archiv".
     # One sheet per case is what keeps the read-back unambiguous: an entry
     # made in two copies of the same row could not be told apart.
+    bekannte = beziehungen.lade_beziehungen(config_dir)
     kandidaten = [
-        replace(k, eingaben_verlauf=_eingaben_verlauf(conn, k.finding_id)) for k in kandidaten
+        replace(
+            k,
+            eingaben_verlauf=_eingaben_verlauf(conn, k.finding_id),
+            beziehung=beziehungen.beziehung_fuer(
+                k.firma, bekannte, lambda name: firmenschluessel(name, fuellwoerter)
+            ),
+        )
+        for k in kandidaten
     ]
     archiv_liste = [k for k in kandidaten if im_archiv(k)]
     in_arbeit_liste = [k for k in kandidaten if in_arbeit(k)]

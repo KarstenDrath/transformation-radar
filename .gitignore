@@ -51,3 +51,6 @@ tmp/
 
 # Kundendokumente: gehoeren nie ins Repository (CLAUDE.md, Projektregel 7).
 docs/kunde/*.pdf
+
+# Kundenliste (ADR-0040): Kundendaten, nie ins Repo
+config/beziehungen.yaml
