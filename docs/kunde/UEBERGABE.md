@@ -163,13 +163,15 @@ Bereits bewertete Meldungen werden nicht erneut bezahlt.
    Zeile** der Liste gesucht, nicht mehr nur für die obersten zehn.
 2. Die Datei öffnen und durchsehen.
 3. Bei den Fällen, die Sie weiterverfolgen wollen, in der Spalte **„Ihre
-   Entscheidung"** **„freigegeben"** auswählen. Beim nächsten Lauf stehen sie im
+   Entscheidung"** **„in Arbeit"** auswählen. Das Menü hat vier Einträge: offen,
+   in Arbeit, abgelehnt, zurückgestellt. Beim nächsten Lauf stehen sie im
    Blatt **„In Arbeit“** und bleiben dort, auch wenn zur selben Firma eine neuere
    Meldung dazukommt. Im Blatt „Kandidaten“ stehen dann nur noch neue Fälle.
    Bei **„abgelehnt"** und **„zurückgestellt"** in der Spalte **„Grund"** einen
    Grund aus dem Menü wählen, und zwar gleich mit: Eine abgelehnte Zeile steht
    in der nächsten Liste nicht mehr, sondern im Blatt „Aussortiert“, zusammen mit
-   ihrem Grund.
+   ihrem Grund. Die Spalte **„Branche“** filtert die Liste nach Branchen: im
+   Spaltenkopf auf den Pfeil klicken und die gewünschten Branchen anhaken.
 4. Im Blatt **„In Arbeit“** tragen Sie **„Lead“** (wer den Fall führt),
    **„Nächster Schritt“** und den **„Stand im Vertrieb“** ein. Steht der Stand
    auf **gewonnen**, **verloren** oder **abgeschlossen** (abgehakt ohne Ergebnis),

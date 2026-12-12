@@ -121,7 +121,7 @@ def test_eintragungen_stehen_im_naechsten_bericht_wieder_da(tmp_path: Path) -> N
         erster,
         "Firma 1 GmbH",
         {
-            "Ihre Entscheidung": "freigegeben",
+            "Ihre Entscheidung": "in Arbeit",
             "Stand im Vertrieb": "kontaktiert",
             "Ihre Notiz": "Rückruf am Montag vereinbart",
         },
@@ -131,7 +131,14 @@ def test_eintragungen_stehen_im_naechsten_bericht_wieder_da(tmp_path: Path) -> N
     assert zweiter != erster
 
     neu = _zeilen_nach_firma(zweiter)["Firma 1 GmbH"]
-    assert neu["Ihre Entscheidung"] == "freigegeben"
+    # Das Menüwort „in Arbeit“ wird als gewöhnliche Freigabe gespeichert.
+    assert neu["Ihre Entscheidung"] == "in Arbeit"
+    assert (
+        conn.execute(
+            "SELECT entscheidung FROM review_decisions ORDER BY id DESC LIMIT 1"
+        ).fetchone()[0]
+        == "freigegeben"
+    )
     assert neu["Stand im Vertrieb"] == "kontaktiert"
     assert neu["Ihre Notiz"] == "Rückruf am Montag vereinbart"
 

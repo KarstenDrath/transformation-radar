@@ -162,12 +162,13 @@ def test_report_is_formula_free_and_reexport_uses_cached_text(tmp_path: Path) ->
     # Die ersten zwei Spalten bleiben beim Blättern nach rechts stehen
     # (`freeze_panes` auf C). Bis zum 12.12.2026 stand an dritter Stelle
     # „Behalten“; seit ADR-0039 sagt das Blatt „In Arbeit“, was die Spalte
-    # sagte. „Kennzahlen“ ist die erste Spalte, die beim Blättern wegwandert:
-    # Die Größe entscheidet mit, wen man anruft.
-    assert headers[:8] == [
+    # sagte. „Branche“ und „Kennzahlen“ sind die ersten Spalten, die beim
+    # Blättern wegwandern: Branche und Größe entscheiden mit, wen man anruft.
+    assert headers[:9] == [
         "Rang",
         "Unternehmen",
         "Beziehung LC",
+        "Branche",
         "Kennzahlen",
         "Transformationsszenario",
         "Bewertung",
@@ -595,7 +596,8 @@ def test_review_decisions_change_report_membership(tmp_path: Path) -> None:
             "SELECT finding_id FROM assessments WHERE id = ?", (exception_id,)
         ).fetchone()[0]
     )
-    assert rows[0][exception_headers.index("Ihre Entscheidung")] == "ausnahme_freigegeben"
+    # Im Menü heißt die Ausnahme-Freigabe wie jede Freigabe „in Arbeit“.
+    assert rows[0][exception_headers.index("Ihre Entscheidung")] == "in Arbeit"
     assert rows[0][exception_headers.index("Bewertung")] == "Von Hand freigegeben"
 
     # Every other row is a demoted one, and demoted means strictly lower.
@@ -1446,3 +1448,19 @@ def test_meldung_ohne_einzelne_firma_steht_unter_aussortiert(tmp_path: Path) -> 
     assert "Firma 8 GmbH" not in firmen
     assert "keine einzelne Firma (ADR-0038)" in aussortiert
     assert "Firma 9 GmbH" in firmen
+
+
+def test_branche_kommt_lesbar_aus_dem_firmenblock() -> None:
+    roh = (
+        "[armenakis: dringlichkeit=ja, angemessenheit=nein] "
+        "[firma: hauptsitz_de=ja; groessenklasse=gross; eigentuemer=familie; "
+        "insolvenz=nein; branche=maschinenbau_industrie; hr_funktion=unbekannt; "
+        "coaching_offenheit=kein_hinweis] Neuer Vorstand kündigt Kulturprogramm an."
+    )
+    assert report.branche_aus_begruendung(roh) == "Maschinen- und Anlagenbau"
+    assert report.branche_aus_begruendung(roh.replace("maschinenbau_industrie", "unbekannt")) == (
+        "nicht erkennbar"
+    )
+    # Ältere Bewertungen ohne Firmenblock bekommen eine leere Zelle, keine geratene Branche.
+    assert report.branche_aus_begruendung("Nur Freitext ohne Merkmale.") == ""
+    assert report.branche_aus_begruendung(None) == ""

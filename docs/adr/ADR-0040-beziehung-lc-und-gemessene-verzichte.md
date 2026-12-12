@@ -62,7 +62,7 @@ jeweils mit der letzten Entscheidung und dem letzten Grund, nur lesend:
   vorgesehen.
 - Die Fälle, die das Feedback mit Punkt 2 treffen wollte (etwa Stadtparfümerie Pieper), bleiben
   in der Liste, solange ihre Größe unbekannt ist. Der wirksamere Hebel ist eine bessere
-  Trefferquote bei den Kennzahlen. Nachgemessen am 13.12.2026: Von den 115 Firmen, für die
+  Trefferquote bei den Kennzahlen. Nachgemessen am 12.12.2026: Von den 115 Firmen, für die
   Website und Wikidata abgefragt wurden, haben 66 (57 %) eine belegte Größe. Bei den übrigen 49
   fehlt meist der geprüfte Wikidata-Eintrag (29), oder die Website nennt keine Zahl (16) oder hat
   keine Seite mit Kennzahlen (15). Die niedrigere Quote unter den entschiedenen Fällen (43 von
@@ -71,7 +71,7 @@ jeweils mit der letzten Entscheidung und dem letzten Grund, nur lesend:
   Voraussetzung wäre eine Zuordnung zu einer festen Branchenliste, etwa den 19 Werten aus
   ADR-0024.
 
-## Nachtrag 13.12.2026: Liste aus HubSpot
+## Nachtrag 12.12.2026: Liste aus HubSpot
 
 Die lokale Liste wurde einmalig aus HubSpot ergänzt: alle Firmen im Lebenszyklus „Customer“
 (59) und „Opportunity“ (67), bereinigt um Einträge ohne Firma und Dubletten, zusammen mit den
@@ -87,3 +87,28 @@ eigenständig sind, aber über den Namen des Mutterkonzerns treffen.
   sieben Firmen, alle gemeint, keiner falsch. Die siebte Firma kommt in der Datenbank nicht
   vor.
 - 276 Tests grün, darunter fünf neue zum Abgleich und zur Spalte in der Mappe.
+
+## Nachtrag 12.12.2026: Spalte „Branche“ doch gebaut — die Messung zu Punkt 4 war falsch
+
+Punkt 4 oben wurde mit einer Zählung verworfen, die die falschen Daten gezählt hat: die
+Branchenangabe in Worten aus Artikel, Website und Wikidata („Filtrationsspezialisten“). Die
+Bewertung ordnet aber jede Firma ohnehin einer der 19 Branchen der Spezifikation zu
+(ADR-0024, Feld `firma_branche`); der Wert steht im Merkmalsblock der Begründung und ging bisher
+nur in `branche_fit` ein, nie in die Mappe. Nachgezählt an den 539 Bewertungen seit dem
+01.10.2026: 480 haben eine Branche, 59 „unbekannt“. Die häufigsten: sonstige Produktion 86,
+IT/Telekommunikation 77, Maschinenbau 63, Handel 41, Automotive 37.
+
+Entscheidung: Eine Spalte **„Branche“** hinter „Beziehung LC“ in allen drei Arbeitsblättern, mit
+lesbaren Namen (`excel.BRANCHE_KLARTEXT`), gelesen aus der Bewertung der Zeile. Kein eigenes Blatt
+„Nach Branche“: Der Filter im Spaltenkopf gruppiert, und ein Fall bleibt in genau einem Blatt
+(ADR-0039). Kein Modellaufruf, keine Kosten. Bewertungen ohne Merkmalsblock bekommen eine leere
+Zelle statt einer geratenen Branche.
+
+Die Branchen-Negativliste bleibt verworfen: Abgelehnt wird weiter wegen Größe, fehlendem Anlass
+und Formalie, nicht wegen Branche.
+
+Am selben Tag: Das Menü „Ihre Entscheidung“ hat nur noch vier Einträge — offen, in Arbeit,
+abgelehnt, zurückgestellt. „in Arbeit“ wird als Freigabe gespeichert, als Ausnahme-Freigabe
+(ADR-0013), wenn eine harte Regel den Fall vor der Bewertung gestoppt hatte — dieselbe Teilung wie
+bei „Zurückholen“. Gespeichert wird weiter mit den bisherigen Werten, die Eichgrundlage bleibt
+vergleichbar; ältere Mappen mit „freigegeben“ werden weiter gelesen.

@@ -62,7 +62,17 @@ RAHMEN = Border(left=_DUENN, right=_DUENN, top=_DUENN, bottom=_DUENN)
 # What a reader may write into the two columns that belong to them. A free-text
 # field here would make the review history unusable for counting, which is what
 # `scanner entscheiden` reads back.
-ENTSCHEIDUNGEN = ["offen", "freigegeben", "abgelehnt", "zurueckgestellt", "ausnahme_freigegeben"]
+# What the reader picks. Four words, not the five stored decisions: a release
+# and an exception release are the same act for the reader -- the read-back
+# tells them apart by whether the content judgement ever reached the case.
+ENTSCHEIDUNGEN = ["offen", "in Arbeit", "abgelehnt", "zurückgestellt"]
+# Stored decision -> the word in the menu. Read back by `uebernahme`.
+ENTSCHEIDUNG_KLARTEXT = {
+    "freigegeben": "in Arbeit",
+    "ausnahme_freigegeben": "in Arbeit",
+    "abgelehnt": "abgelehnt",
+    "zurueckgestellt": "zurückgestellt",
+}
 VERTRIEBSSTAENDE = [
     "",
     "kontaktiert",
@@ -129,12 +139,22 @@ KANDIDATEN_SPALTEN: tuple[Spalte, ...] = (
         "laut der Liste in config/beziehungen.yaml. Leer heißt: nicht auf der Liste. Eine "
         "bestehende Beziehung ist der beste Anlass für einen Anruf — der Kontakt ist schon da.",
     ),
+    Spalte(
+        "Branche",
+        20,
+        "text",
+        "Das Kerngeschäft des Unternehmens, eingeordnet in eine der 19 Branchen der "
+        "Spezifikation. Die Einordnung nimmt das Modell bei der Bewertung aus dem "
+        "Artikeltext vor; „nicht erkennbar“ heißt, der Text lässt das Kerngeschäft offen. "
+        "Gedacht zum Filtern: Über den Pfeil im Spaltenkopf eine oder mehrere Branchen "
+        "wählen, dann stehen nur diese Fälle in der Liste.",
+    ),
     # Die Spalte „Behalten“ stand hier bis zum 12.12.2026. Sie zeigte an, dass
     # eine Zeile freigegeben ist. Seit ADR-0039 steht jede freigegebene Zeile im
     # eigenen Blatt „In Arbeit“; das Blatt selbst sagt es, die Spalte wäre doppelt.
     #
-    # Direkt hinter dem Firmennamen und damit die erste Spalte, die beim
-    # Blättern nach rechts wegwandert: Die Größe entscheidet mit, ob sich ein
+    # Hinter Firmenname und Branche und damit eine der ersten Spalten, die beim
+    # Blättern nach rechts wegwandern: Die Größe entscheidet mit, ob sich ein
     # Anruf lohnt, gehört also nach vorn — aber `freeze_panes` steht auf C, und
     # eine dritte festgehaltene Spalte nähme zu viel Breite.
     Spalte(
@@ -270,11 +290,11 @@ KANDIDATEN_SPALTEN: tuple[Spalte, ...] = (
         "Ihre Entscheidung",
         20,
         "entscheidung",
-        "Ihre Spalte. Auswahlmenü mit freigegeben, abgelehnt, zurückgestellt und "
-        "Ausnahme-Freigabe. Beim nächsten Lauf wandert eine freigegebene Zeile ins Blatt "
-        "„In Arbeit“, eine abgelehnte ins Blatt „Aussortiert“, eine zurückgestellte ins "
-        "Blatt „Unklar“. Die Ausnahme hebt einen Fall wieder an, den eine harte Regel "
-        "ausgeschlossen hat — Abschnitt 8.1 sieht dieses Ventil ausdrücklich vor.",
+        "Ihre Spalte. Auswahlmenü mit offen, in Arbeit, abgelehnt und zurückgestellt. "
+        "Beim nächsten Lauf wandert eine Zeile mit „in Arbeit“ ins Blatt „In Arbeit“, "
+        "eine abgelehnte ins Blatt „Aussortiert“, eine zurückgestellte ins Blatt „Unklar“. "
+        "Einen Fall, den eine harte Regel ausgeschlossen hat, holen Sie im Blatt "
+        "„Aussortiert“ über die Spalte „Zurückholen“ zurück.",
     ),
     Spalte(
         "Grund",
@@ -401,6 +421,31 @@ ANLASS_KLARTEXT = {
     "mehrdeutig": "Mehrere Anlässe",
     "unklar": "Anlass unklar",
     "unbekannt": "Anlass unklar",
+}
+
+# The nineteen industry values of the classify schema (specification V0.2,
+# ADR-0024), named the way a reader filters by them. Short on purpose: the
+# column is a filter, and a filter list with sentence-long entries is unusable.
+BRANCHE_KLARTEXT = {
+    "automotive": "Automotive",
+    "maschinenbau_industrie": "Maschinen- und Anlagenbau",
+    "chemie_pharma_medizintechnik": "Chemie, Pharma, Medizintechnik",
+    "druck_papier": "Druck und Papier",
+    "sonstige_produktion": "Sonstige Produktion",
+    "energie_versorgung": "Energie und Versorgung",
+    "bau_infrastruktur": "Bau und Infrastruktur",
+    "handel": "Handel",
+    "verkehr_logistik": "Verkehr und Logistik",
+    "gastgewerbe": "Gastgewerbe",
+    "it_telekommunikation": "IT und Telekommunikation",
+    "finanz_versicherung": "Finanzen und Versicherung",
+    "professional_services": "Beratung und freie Berufe",
+    "arbeitnehmerueberlassung_facility": "Personal- und Facility-Dienste",
+    "gesundheit_sozial": "Gesundheit und Soziales",
+    "oeffentlich_bildung": "Öffentlich und Bildung",
+    "landwirtschaft_rohstoffe": "Landwirtschaft und Rohstoffe",
+    "sonstige_dienstleistung": "Sonstige Dienstleistung",
+    "unbekannt": "nicht erkennbar",
 }
 
 KATEGORIE_KLARTEXT = {
@@ -1072,7 +1117,9 @@ def schreibe_liste(
 
 __all__ = [
     "ANLASS_KLARTEXT",
+    "BRANCHE_KLARTEXT",
     "ENTSCHEIDUNGEN",
+    "ENTSCHEIDUNG_KLARTEXT",
     "KATEGORIE_KLARTEXT",
     "KANDIDATEN_SPALTEN",
     "URTEIL_FARBE",

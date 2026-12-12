@@ -34,7 +34,7 @@ from typing import Any
 
 from openpyxl import load_workbook
 
-from scanner import gruende
+from scanner import excel, gruende
 from scanner.claude import lade_yaml
 from scanner.entscheiden import (
     ALLOWED_DECISIONS,
@@ -61,6 +61,8 @@ EINGABE_FELDER = {"Lead": "lead", "Nächster Schritt": "naechster_schritt"}
 # What the report writes into the decision column when no decision exists. Read
 # back it means "nothing said", not a decision of its own.
 KEINE_ENTSCHEIDUNG = "offen"
+# Both kinds of release put a case on "In Arbeit"; neither is written twice.
+FREIGABEN = frozenset({"freigegeben", "ausnahme_freigegeben"})
 
 
 # Die Mappe lesen: Datei finden, Kopfzeile finden, Spalten nach Überschrift
@@ -539,8 +541,21 @@ def _uebernimm_entscheidung(
     erfasst_von: str,
     hinweise: list[str],
 ) -> int:
-    """One decision cell. Returns 1 if it was written, 0 otherwise."""
+    """One decision cell. Returns 1 if it was written, 0 otherwise.
+
+    The menu offers words, not stored keys (`excel.ENTSCHEIDUNGEN`). "in Arbeit"
+    becomes the ordinary release when the content judgement reached the case,
+    the exception release from ADR-0013 when a hard rule stopped it first --
+    the same split as "Zurückholen". Older workbooks still carry the stored
+    keys; those are read as they are.
+    """
     vorher = _aktuelle_entscheidung(conn, finding_id)
+    if wert.strip().lower() == "in arbeit":
+        if vorher in FREIGABEN:
+            return 0
+        wert = "freigegeben" if _hat_inhaltsbewertung(conn, finding_id) else "ausnahme_freigegeben"
+    elif wert.strip() == "zurückgestellt":
+        wert = "zurueckgestellt"
     if not wert or wert == KEINE_ENTSCHEIDUNG:
         # "offen" against a decision already on record is somebody clearing it.
         # There is no value in ALLOWED_DECISIONS for that, and inventing one
@@ -556,7 +571,7 @@ def _uebernimm_entscheidung(
     if wert not in ALLOWED_DECISIONS:
         hinweise.append(
             f"{ort}: '{wert}' ist keine gültige Entscheidung und wurde übergangen. "
-            f"Erlaubt sind: {', '.join(ALLOWED_DECISIONS)}."
+            f"Erlaubt sind: {', '.join(excel.ENTSCHEIDUNGEN)}."
         )
         return 0
     if wert == vorher:
@@ -594,7 +609,7 @@ def _uebernimm_zurueckholen(
             "Zum Zurückholen „ja“ eintragen."
         )
         return 0
-    if _aktuelle_entscheidung(conn, finding_id) in {"freigegeben", "ausnahme_freigegeben"}:
+    if _aktuelle_entscheidung(conn, finding_id) in FREIGABEN:
         return 0
     entscheidung = (
         "freigegeben" if _hat_inhaltsbewertung(conn, finding_id) else "ausnahme_freigegeben"

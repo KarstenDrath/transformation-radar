@@ -495,6 +495,22 @@ def zerlege_begruendung(roh: str | None) -> tuple[str, str]:
     return klartext, ", ".join(erfuellt)
 
 
+_BRANCHE_RE = re.compile(r"\[firma:[^\]]*?\bbranche=([a-z_]+)")
+
+
+def branche_aus_begruendung(roh: str | None) -> str:
+    """The industry the classify stage assigned, as the reader's word.
+
+    The value travels in the `[firma: ...]` prefix of `begruendung`, like the
+    other company fields. Rows judged before that prefix existed have none and
+    get an empty cell: an empty cell is honest, a guessed industry is not.
+    """
+    treffer = _BRANCHE_RE.search(roh or "")
+    if not treffer:
+        return ""
+    return excel.klartext(treffer.group(1), excel.BRANCHE_KLARTEXT)
+
+
 def signalstaerke_aus_merkmalen(roh: str | None) -> float | None:
     """How much of the change message the article actually carries, 0 to 1.
 
@@ -1009,6 +1025,7 @@ class KandidatZeile:
             self.rang,
             self.firma,
             self.beziehung,
+            branche_aus_begruendung(self.begruendung),
             self.kennzahlen or kennzahlen.LEER_HINWEIS,
             excel.klartext(self.kategorie, excel.KATEGORIE_KLARTEXT),
             self.urteil,
@@ -1027,7 +1044,7 @@ class KandidatZeile:
             self.rolle,
             self.neu,
             self.sensibel,
-            self.reviewstatus or "offen",
+            excel.klartext(self.reviewstatus or "offen", excel.ENTSCHEIDUNG_KLARTEXT),
             self.grund,
             self.vertriebsstatus,
             self.lead,
