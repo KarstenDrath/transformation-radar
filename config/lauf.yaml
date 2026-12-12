@@ -311,7 +311,14 @@ entschieden_von: 'Karsten Drath'
 # kann. `~` steht für den eigenen Benutzerordner. Leer = `berichte/` im
 # Projektordner. Fehlt der Ordner, bricht der Lauf vor dem ersten Kostenschritt
 # ab, statt die Mappe still an einen anderen Ort zu legen.
-berichte_ordner: '~/OneDrive - Leadership Choices GmbH/Dokumente - LC Shaking the tree/30 Organizational Coaching/10 Transformation Radar'
+berichte_ordner: '~/OneDrive - Leadership Choices GmbH/Dokumente - LC Shaking the tree/30 Organizational Coaching/10 LC Transformation Radar'
+
+# Wie die Arbeitsmappe heißt. Dahinter setzt das Programm das Datum des Laufs,
+# z. B. „LC Transformation Radar 2026-12-12.xlsx“ — so sieht man am Namen, ob
+# man die aktuelle Fassung vor sich hat. Läuft es zweimal am selben Tag, kommt
+# „Lauf <Nr.>“ dazu. Der nächste Lauf findet die neueste Mappe über dieses
+# Datum, der Name davor darf sich also ändern. Leer = nur das Datum.
+bericht_dateiname: 'LC Transformation Radar'
 
 # Wo der API-Schlüssel liegt. Der Schlüssel selbst gehört NIE in eine Datei im
 # Projektordner: alles hier kann in die Versionsverwaltung geraten, und ein

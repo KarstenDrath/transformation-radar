@@ -234,9 +234,14 @@ auf „freigegeben" gesetzt haben — dort wird gesteuert, hier wird angezeigt.
 
 Seit dem 05.12.2026 schreibt das Radar die Arbeitsmappe nicht mehr nach
 `berichte/`, sondern in den SharePoint-Ordner
-**„LC Shaking the tree › 30 Organizational Coaching › 10 Transformation Radar“**.
+**„LC Shaking the tree › 30 Organizational Coaching › 10 LC Transformation Radar“**.
 Dort liest der nächste Lauf auch Ihre Eintragungen wieder ein. Die Einstellung
 heißt `berichte_ordner` und steht in `config/lauf.yaml`.
+
+Die Mappe heißt „LC Transformation Radar“ mit dem Datum des Laufs dahinter,
+z. B. „LC Transformation Radar 2026-12-12.xlsx“. Am Datum sehen Sie, ob Sie die
+aktuelle Fassung vor sich haben. Der Name steht unter `bericht_dateiname` in
+`config/lauf.yaml`.
 
 So funktioniert es: Der SharePoint-Ordner ist auf dem Rechner, auf dem das Radar
 läuft, mit OneDrive synchronisiert. Für das Programm ist er ein ganz normaler

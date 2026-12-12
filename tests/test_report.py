@@ -802,13 +802,15 @@ def test_existing_report_is_not_overwritten_and_new_file_is_valid(tmp_path: Path
     run_id = _seed(conn)
     output_dir = tmp_path / "berichte"
     output_dir.mkdir()
-    existing = output_dir / f"{date.today().isoformat()}.xlsx"
+    name = report.bericht_dateiname()
+    assert name == "LC Transformation Radar"
+    existing = output_dir / f"{name} {date.today().isoformat()}.xlsx"
     existing.write_bytes(b"vom Menschen bearbeitete Datei")
 
     path = report.run(conn, run_id, berichte_dir=output_dir, claude_adapter=FakeAdapter())
 
     assert path != existing
-    assert path.name == f"{date.today().isoformat()}-lauf-{run_id}.xlsx"
+    assert path.name == f"{name} {date.today().isoformat()} Lauf {run_id}.xlsx"
     assert existing.read_bytes() == b"vom Menschen bearbeitete Datei"
     assert load_workbook(path, read_only=True).sheetnames == [
         "Übersicht",

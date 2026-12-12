@@ -2790,14 +2790,31 @@ def _schreibe_messung_blatt(
     )
 
 
-def _freier_zielpfad(ziel_dir: Path, heute: date, run_id: int) -> Path:
+def bericht_dateiname(config_dir: Path | None = None) -> str:
+    """The name every workbook starts with, before its date.
+
+    From `bericht_dateiname` in lauf.yaml. The date follows in ISO form so that
+    files sort by date in any folder view and the next run finds the newest
+    one by the date in its name (uebernahme._juengster_bericht), whatever the
+    name in front of it.
+    """
+    return str(lade_yaml("lauf.yaml", config_dir).get("bericht_dateiname") or "").strip()
+
+
+def _freier_zielpfad(ziel_dir: Path, heute: date, run_id: int, name: str = "") -> Path:
     """Never replace an existing/possibly edited workbook or an Excel-locked target."""
-    standard = ziel_dir / f"{heute.isoformat()}.xlsx"
+    if name:
+        standard_stem = f"{name} {heute.isoformat()}"
+        basis_stem = f"{standard_stem} Lauf {run_id}"
+    else:
+        standard_stem = heute.isoformat()
+        basis_stem = f"{standard_stem}-lauf-{run_id}"
+    standard = ziel_dir / f"{standard_stem}.xlsx"
     lockdatei = standard.with_name(f"~${standard.name}")
     if not standard.exists() and not lockdatei.exists():
         return standard
 
-    basis = ziel_dir / f"{heute.isoformat()}-lauf-{run_id}.xlsx"
+    basis = ziel_dir / f"{basis_stem}.xlsx"
     kandidat = basis
     nummer = 2
     while kandidat.exists() or kandidat.with_name(f"~${kandidat.name}").exists():
@@ -2806,7 +2823,9 @@ def _freier_zielpfad(ziel_dir: Path, heute: date, run_id: int) -> Path:
     return kandidat
 
 
-def _speichere_atomar(wb: Workbook, ziel_dir: Path, heute: date, run_id: int) -> Path:
+def _speichere_atomar(
+    wb: Workbook, ziel_dir: Path, heute: date, run_id: int, name: str = ""
+) -> Path:
     """Save, reopen and validate in the destination directory before publishing."""
     ziel_dir.mkdir(parents=True, exist_ok=True)
     dateihandle, temp_name = tempfile.mkstemp(
@@ -2826,7 +2845,7 @@ def _speichere_atomar(wb: Workbook, ziel_dir: Path, heute: date, run_id: int) ->
         finally:
             pruefung.close()
 
-        pfad = _freier_zielpfad(ziel_dir, heute, run_id)
+        pfad = _freier_zielpfad(ziel_dir, heute, run_id, name)
         # os.replace is atomic on one filesystem. _freier_zielpfad ensures it
         # never targets an existing or Excel-locked operator file.
         os.replace(temp_pfad, pfad)
@@ -2907,7 +2926,7 @@ def run(
     config_dir: Path | None = None,
     claude_adapter: ClaudeCaller | None = None,
 ) -> Path:
-    """Write berichte/JJJJ-MM-TT.xlsx with the four sheets from ADR-0014.
+    """Write "<bericht_dateiname> JJJJ-MM-TT.xlsx" with the sheets from ADR-0014.
 
     No sending, no draft, no orchard integration (ADR-0008). `claude_adapter`
     is injectable so this module stays testable without a real API call; in
@@ -3765,7 +3784,7 @@ def run(
         betriebsstatus=betriebsstatus,
     )
 
-    pfad = _speichere_atomar(wb, ziel_dir, heute, run_id)
+    pfad = _speichere_atomar(wb, ziel_dir, heute, run_id, bericht_dateiname(config_dir))
     # Only a successfully written report makes a company "gemeldet". Wording
     # generation can fail halfway through; marking earlier would hide a lead
     # that never actually appeared in an operator-visible file.
